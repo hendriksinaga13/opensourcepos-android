@@ -55,6 +55,12 @@ object ConfigKeys {
     const val KITCHEN_NET_HOST = "kitchen_net_host"
     const val KITCHEN_NET_PORT = "kitchen_net_port"
     const val KITCHEN_PAPER_WIDTH_MM = "kitchen_paper_width_mm"
+
+    // Culinary F&B keys (v4)
+    const val SERVICE_CHARGE_ENABLED = "service_charge_enabled"
+    const val SERVICE_CHARGE_PERCENT = "service_charge_percent"
+    const val SERVICE_CHARGE_DINE_IN_ONLY = "service_charge_dine_in_only"
+    const val PB1_CASCADE_SERVICE_CHARGE = "pb1_cascade_service_charge"
 }
 
 class DatabaseSeeder(private val db: OsposDatabase) {
@@ -249,6 +255,72 @@ class DatabaseSeeder(private val db: OsposDatabase) {
                 for (i in 1..4) {
                     tableDao.insertTable(DinnerTableEntity(name = "Meja $i", status = 0))
                 }
+            }
+
+            // Seed default Culinary F&B starter modifiers
+            val modifierDao = db.modifierDao()
+            if (modifierDao.countGroups() == 0) {
+                val spicyId = modifierDao.insertGroup(
+                    org.opensourcepos.android.data.local.entity.ModifierGroupEntity(
+                        name = "Level Pedas",
+                        selectionType = "SINGLE",
+                        required = 0
+                    )
+                )
+                listOf("Tidak Pedas", "Sedang", "Pedas", "Extra Pedas").forEachIndexed { idx, label ->
+                    modifierDao.insertOption(
+                        org.opensourcepos.android.data.local.entity.ModifierOptionEntity(
+                            groupId = spicyId, name = label, priceDelta = 0.0, sortOrder = idx
+                        )
+                    )
+                }
+
+                val iceId = modifierDao.insertGroup(
+                    org.opensourcepos.android.data.local.entity.ModifierGroupEntity(
+                        name = "Suhu & Es",
+                        selectionType = "SINGLE",
+                        required = 0
+                    )
+                )
+                listOf("Panas", "Es Normal", "Less Ice", "No Ice").forEachIndexed { idx, label ->
+                    modifierDao.insertOption(
+                        org.opensourcepos.android.data.local.entity.ModifierOptionEntity(
+                            groupId = iceId, name = label, priceDelta = 0.0, sortOrder = idx
+                        )
+                    )
+                }
+
+                val toppingId = modifierDao.insertGroup(
+                    org.opensourcepos.android.data.local.entity.ModifierGroupEntity(
+                        name = "Topping Tambahan",
+                        selectionType = "MULTIPLE",
+                        required = 0
+                    )
+                )
+                listOf(
+                    "Extra Keju" to 5000.0,
+                    "Extra Telur" to 4000.0,
+                    "Extra Espresso Shot" to 6000.0
+                ).forEachIndexed { idx, (label, delta) ->
+                    modifierDao.insertOption(
+                        org.opensourcepos.android.data.local.entity.ModifierOptionEntity(
+                            groupId = toppingId, name = label, priceDelta = delta, sortOrder = idx
+                        )
+                    )
+                }
+            }
+
+            // Seed default Culinary F&B delivery channels (Ojol Indonesia)
+            val channelDao = db.deliveryChannelDao()
+            if (channelDao.countChannels() == 0) {
+                channelDao.upsertChannels(
+                    listOf(
+                        org.opensourcepos.android.data.local.entity.DeliveryChannelConfigEntity("GOFOOD", "GoFood", 20.0, 20.0, 1),
+                        org.opensourcepos.android.data.local.entity.DeliveryChannelConfigEntity("GRABFOOD", "GrabFood", 20.0, 20.0, 1),
+                        org.opensourcepos.android.data.local.entity.DeliveryChannelConfigEntity("SHOPEEFOOD", "ShopeeFood", 15.0, 15.0, 1),
+                        org.opensourcepos.android.data.local.entity.DeliveryChannelConfigEntity("OWN_COURIER", "Kurir Toko", 0.0, 0.0, 1)
+                    )
+                )
             }
         }
     }

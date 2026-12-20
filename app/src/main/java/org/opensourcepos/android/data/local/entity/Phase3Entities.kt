@@ -211,7 +211,15 @@ data class KotTicketEntity(
     @ColumnInfo(name = "printed_at")
     val printedAt: Long = System.currentTimeMillis(),
     @ColumnInfo(name = "note")
-    val note: String = ""
+    val note: String = "",
+    @ColumnInfo(name = "station")
+    val station: String = "KITCHEN",
+    @ColumnInfo(name = "kds_status")
+    val kdsStatus: Int = 0, // 0=QUEUED, 1=PREPARING, 2=READY, 3=SERVED
+    @ColumnInfo(name = "order_type")
+    val orderType: String = "DINE_IN",
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(
@@ -240,5 +248,9 @@ data class KotItemEntity(
     @ColumnInfo(name = "item_name")
     val itemName: String,
     @ColumnInfo(name = "quantity_printed")
-    val quantityPrinted: Double
+    val quantityPrinted: Double,
+    @ColumnInfo(name = "modifiers_summary")
+    val modifiersSummary: String = "",
+    @ColumnInfo(name = "item_note")
+    val itemNote: String = ""
 )

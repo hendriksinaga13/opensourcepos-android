@@ -48,12 +48,20 @@ import org.opensourcepos.android.data.local.entity.SaleItemTaxEntity
 import org.opensourcepos.android.data.local.entity.SalePaymentEntity
 import org.opensourcepos.android.data.local.entity.StockLocationEntity
 import org.opensourcepos.android.data.local.entity.SupplierEntity
+import org.opensourcepos.android.data.local.dao.DeliveryChannelDao
 import org.opensourcepos.android.data.local.dao.KotDao
+import org.opensourcepos.android.data.local.dao.ModifierDao
 import org.opensourcepos.android.data.local.dao.ReceivableDao
+import org.opensourcepos.android.data.local.dao.RecipeDao
 import org.opensourcepos.android.data.local.dao.StockOpnameDao
 import org.opensourcepos.android.data.local.dao.StockTransferDao
+import org.opensourcepos.android.data.local.entity.DeliveryChannelConfigEntity
+import org.opensourcepos.android.data.local.entity.ItemModifierGroupEntity
+import org.opensourcepos.android.data.local.entity.ItemRecipeEntity
 import org.opensourcepos.android.data.local.entity.KotItemEntity
 import org.opensourcepos.android.data.local.entity.KotTicketEntity
+import org.opensourcepos.android.data.local.entity.ModifierGroupEntity
+import org.opensourcepos.android.data.local.entity.ModifierOptionEntity
 import org.opensourcepos.android.data.local.entity.ReceivableEntity
 import org.opensourcepos.android.data.local.entity.ReceivablePaymentEntity
 import org.opensourcepos.android.data.local.entity.StockOpnameEntity
@@ -113,9 +121,15 @@ import org.opensourcepos.android.data.local.entity.TaxRateEntity
         ReceivableEntity::class,
         ReceivablePaymentEntity::class,
         KotTicketEntity::class,
-        KotItemEntity::class
+        KotItemEntity::class,
+        // Culinary F&B entities (v4)
+        ModifierGroupEntity::class,
+        ModifierOptionEntity::class,
+        ItemModifierGroupEntity::class,
+        ItemRecipeEntity::class,
+        DeliveryChannelConfigEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class OsposDatabase : RoomDatabase() {
@@ -141,6 +155,11 @@ abstract class OsposDatabase : RoomDatabase() {
     abstract fun receivableDao(): ReceivableDao
     abstract fun kotDao(): KotDao
 
+    // Culinary F&B DAOs (v4)
+    abstract fun modifierDao(): ModifierDao
+    abstract fun recipeDao(): RecipeDao
+    abstract fun deliveryChannelDao(): DeliveryChannelDao
+
     companion object {
         @Volatile
         private var INSTANCE: OsposDatabase? = null
@@ -152,7 +171,11 @@ abstract class OsposDatabase : RoomDatabase() {
                     OsposDatabase::class.java,
                     "ospos.db"
                 )
-                    .addMigrations(OsposMigrations.MIGRATION_1_2, OsposMigrations.MIGRATION_2_3)
+                    .addMigrations(
+                        OsposMigrations.MIGRATION_1_2,
+                        OsposMigrations.MIGRATION_2_3,
+                        OsposMigrations.MIGRATION_3_4
+                    )
                     .build()
                     .also { INSTANCE = it }
             }

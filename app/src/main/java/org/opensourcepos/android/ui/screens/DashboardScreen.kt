@@ -27,11 +27,14 @@ import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.RequestQuote
+import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TableRestaurant
@@ -66,7 +69,8 @@ private data class ModuleTile(
     val title: String,
     val route: String,
     val icon: ImageVector,
-    val permission: OsposPermission
+    val permission: OsposPermission,
+    val primaryCulinary: Boolean = false
 )
 
 @Composable
@@ -84,14 +88,17 @@ fun DashboardScreen(
         operationsViewModel.loadReport(daysBack = 0)
     }
 
-    val modules = listOf(
-        ModuleTile("Kasir / Sales", Routes.POS, Icons.Default.PointOfSale, OsposPermission.SALES),
-        ModuleTile("Produk & Stok", Routes.ITEMS, Icons.Default.Inventory2, OsposPermission.ITEMS),
-        ModuleTile("Paket Produk", Routes.ITEM_KITS, Icons.Default.Inventory, OsposPermission.ITEM_KITS),
-        ModuleTile("Atribut", Routes.ATTRIBUTES, Icons.Default.Tune, OsposPermission.ATTRIBUTES),
-        ModuleTile("Pajak Multi-Tier", Routes.TAXES, Icons.Default.Percent, OsposPermission.TAXES),
-        ModuleTile("Giftcards", Routes.GIFTCARDS, Icons.Default.CardGiftcard, OsposPermission.GIFTCARDS),
-        ModuleTile("Meja / Tables", Routes.DINNER_TABLES, Icons.Default.TableRestaurant, OsposPermission.DINNER_TABLES),
+    val culinaryPrimary = listOf(
+        ModuleTile("Kasir Kuliner", Routes.POS, Icons.Default.PointOfSale, OsposPermission.SALES, primaryCulinary = true),
+        ModuleTile("Meja & Open Tab", Routes.DINNER_TABLES, Icons.Default.TableRestaurant, OsposPermission.DINNER_TABLES, primaryCulinary = true),
+        ModuleTile("Layar Dapur (KDS)", Routes.KDS, Icons.Default.Kitchen, OsposPermission.KDS, primaryCulinary = true),
+        ModuleTile("Modifier & Topping", Routes.MODIFIERS, Icons.Default.RestaurantMenu, OsposPermission.MODIFIERS, primaryCulinary = true),
+        ModuleTile("Resep & BOM", Routes.RECIPES, Icons.Default.MenuBook, OsposPermission.RECIPES, primaryCulinary = true),
+        ModuleTile("Paket Combo", Routes.ITEM_KITS, Icons.Default.Inventory, OsposPermission.ITEM_KITS, primaryCulinary = true)
+    ).filter { user.hasPermission(it.permission) }
+
+    val backofficeModules = listOf(
+        ModuleTile("Menu & Bahan Baku", Routes.ITEMS, Icons.Default.Inventory2, OsposPermission.ITEMS),
         ModuleTile("Pelanggan", Routes.CUSTOMERS, Icons.Default.Groups, OsposPermission.CUSTOMERS),
         ModuleTile("Pemasok", Routes.SUPPLIERS, Icons.Default.LocalShipping, OsposPermission.SUPPLIERS),
         ModuleTile("Penerimaan", Routes.RECEIVINGS, Icons.Default.MoveToInbox, OsposPermission.RECEIVINGS),
@@ -100,17 +107,22 @@ fun DashboardScreen(
         ModuleTile("Piutang Tempo", Routes.RECEIVABLES, Icons.Default.RequestQuote, OsposPermission.RECEIVABLES),
         ModuleTile("Pengeluaran", Routes.EXPENSES, Icons.AutoMirrored.Filled.ReceiptLong, OsposPermission.EXPENSES),
         ModuleTile("Cashup / Shift", Routes.CASHUP, Icons.Default.AccountBalanceWallet, OsposPermission.CASHUPS),
-        ModuleTile("Laporan", Routes.REPORTS, Icons.Default.Assessment, OsposPermission.REPORTS),
+        ModuleTile("Laporan & Grafik", Routes.REPORTS, Icons.Default.Assessment, OsposPermission.REPORTS),
+        ModuleTile("Pajak & PB1", Routes.TAXES, Icons.Default.Percent, OsposPermission.TAXES),
+        ModuleTile("Giftcards", Routes.GIFTCARDS, Icons.Default.CardGiftcard, OsposPermission.GIFTCARDS),
+        ModuleTile("Atribut", Routes.ATTRIBUTES, Icons.Default.Tune, OsposPermission.ATTRIBUTES),
         ModuleTile("Karyawan", Routes.EMPLOYEES, Icons.Default.Badge, OsposPermission.EMPLOYEES),
         ModuleTile("Sinkronisasi", Routes.SYNC, Icons.Default.CloudSync, OsposPermission.SYNC),
         ModuleTile("Backup & Export", Routes.BACKUP_EXPORT, Icons.Default.Backup, OsposPermission.BACKUP_EXPORT),
         ModuleTile("Konfigurasi", Routes.CONFIG, Icons.Default.Settings, OsposPermission.CONFIG)
     ).filter { user.hasPermission(it.permission) }
 
+    val allModules = culinaryPrimary + backofficeModules
+
     Scaffold(
         topBar = {
             OsposTopBar(
-                title = config.companyName,
+                title = "${config.companyName} (Kuliner)",
                 subtitle = "Kasir: ${user.fullName} (${user.username})",
                 actions = {
                     IconButton(onClick = onLogout) {
@@ -173,7 +185,7 @@ fun DashboardScreen(
             }
 
             Text(
-                text = "Modul OpenSourcePOS",
+                text = "Operasional Kuliner & Backoffice",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -185,14 +197,20 @@ fun DashboardScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                items(modules) { tile ->
+                items(allModules) { tile ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(104.dp)
                             .clickable { onNavigate(tile.route) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (tile.primaryCulinary) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            }
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = if (tile.primaryCulinary) 4.dp else 2.dp)
                     ) {
                         Column(
                             modifier = Modifier
@@ -211,7 +229,7 @@ fun DashboardScreen(
                             Text(
                                 text = tile.title,
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = if (tile.primaryCulinary) FontWeight.Bold else FontWeight.Medium,
                                 textAlign = TextAlign.Center
                             )
                         }

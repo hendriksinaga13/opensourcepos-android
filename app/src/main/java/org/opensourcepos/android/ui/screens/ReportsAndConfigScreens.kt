@@ -161,10 +161,12 @@ fun ConfigScreen(
     viewModel: OperationsViewModel,
     syncAndPrinterViewModel: org.opensourcepos.android.ui.viewmodel.SyncAndPrinterViewModel? = null,
     loyaltyAndTableViewModel: org.opensourcepos.android.ui.viewmodel.LoyaltyAndTableViewModel? = null,
+    culinaryMenuViewModel: org.opensourcepos.android.ui.viewmodel.CulinaryMenuViewModel? = null,
     onSelectLocation: (Long) -> Unit,
     onBack: () -> Unit
 ) {
     val message by viewModel.message.collectAsState()
+    val culinaryMsg = culinaryMenuViewModel?.message?.collectAsState()?.value
     val snackbarHostState = remember { SnackbarHostState() }
 
     var companyName by remember(config) { mutableStateOf(config.companyName) }
@@ -180,14 +182,21 @@ fun ConfigScreen(
     var rewardsEnabled by remember(config) { mutableStateOf(config.rewardsEnabled) }
     var rewardPointValueText by remember(config) { mutableStateOf(config.rewardPointValue.toString()) }
     var dinnerTablesEnabled by remember(config) { mutableStateOf(config.dinnerTablesEnabled) }
+    var serviceChargeEnabled by remember(config) { mutableStateOf(config.serviceChargeEnabled) }
+    var serviceChargePercentText by remember(config) { mutableStateOf(config.serviceChargePercent.toString()) }
+    var serviceChargeDineInOnly by remember(config) { mutableStateOf(config.serviceChargeDineInOnly) }
+    var pb1CascadeSc by remember(config) { mutableStateOf(config.pb1CascadeServiceCharge) }
     var newLocationName by remember { mutableStateOf("") }
 
     LaunchedEffect(message) {
         message?.let { snackbarHostState.showSnackbar(it); viewModel.consumeMessage() }
     }
+    LaunchedEffect(culinaryMsg) {
+        culinaryMsg?.let { snackbarHostState.showSnackbar(it); culinaryMenuViewModel?.consumeMessage() }
+    }
 
     Scaffold(
-        topBar = { OsposTopBar(title = "Konfigurasi Toko", onBack = onBack) },
+        topBar = { OsposTopBar(title = "Konfigurasi Toko Kuliner", onBack = onBack) },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Column(
@@ -198,8 +207,15 @@ fun ConfigScreen(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (culinaryMenuViewModel != null) {
+                Button(
+                    onClick = { culinaryMenuViewModel.applyIndonesianCulinaryPreset() },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Terapkan Preset Resto Indonesia (SC 5% + PB1 10% Cascading)") }
+            }
+
             Text("Profil Toko & Struk", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            OutlinedTextField(companyName, { companyName = it }, label = { Text("Nama Toko") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(companyName, { companyName = it }, label = { Text("Nama Toko / Restoran") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(address, { address = it }, label = { Text("Alamat") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(phone, { phone = it }, label = { Text("Telepon") }, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -207,7 +223,7 @@ fun ConfigScreen(
                 OutlinedTextField(prefix, { prefix = it }, label = { Text("Prefix Invoice") }, modifier = Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(defaultTaxName, { defaultTaxName = it }, label = { Text("Pajak Default") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(defaultTaxName, { defaultTaxName = it }, label = { Text("Pajak (PB1/PPN)") }, modifier = Modifier.weight(1f))
                 OutlinedTextField(
                     defaultTaxRate, { defaultTaxRate = it },
                     label = { Text("Tarif %") },
@@ -218,6 +234,27 @@ fun ConfigScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Harga Sudah Termasuk Pajak (Tax Inclusive)")
                 Switch(checked = taxIncluded, onCheckedChange = { taxIncluded = it })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Aktifkan Service Charge Restoran")
+                Switch(checked = serviceChargeEnabled, onCheckedChange = { serviceChargeEnabled = it })
+            }
+            if (serviceChargeEnabled) {
+                OutlinedTextField(
+                    value = serviceChargePercentText,
+                    onValueChange = { serviceChargePercentText = it },
+                    label = { Text("Tarif Service Charge (%)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Service Charge Khusus Dine-In")
+                    Switch(checked = serviceChargeDineInOnly, onCheckedChange = { serviceChargeDineInOnly = it })
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("PB1 Dihitung di Atas Service Charge (Cascading)")
+                    Switch(checked = pb1CascadeSc, onCheckedChange = { pb1CascadeSc = it })
+                }
             }
             OutlinedTextField(header, { header = it }, label = { Text("Header Struk") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(footer, { footer = it }, label = { Text("Footer Struk") }, modifier = Modifier.fillMaxWidth())
@@ -238,7 +275,11 @@ fun ConfigScreen(
                             invoicePrefix = prefix,
                             rewardsEnabled = rewardsEnabled,
                             rewardPointValue = rewardPointValueText.toDoubleOrNull() ?: 1000.0,
-                            dinnerTablesEnabled = dinnerTablesEnabled
+                            dinnerTablesEnabled = dinnerTablesEnabled,
+                            serviceChargeEnabled = serviceChargeEnabled,
+                            serviceChargePercent = serviceChargePercentText.toDoubleOrNull() ?: 5.0,
+                            serviceChargeDineInOnly = serviceChargeDineInOnly,
+                            pb1CascadeServiceCharge = pb1CascadeSc
                         )
                     )
                 },

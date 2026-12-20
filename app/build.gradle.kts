@@ -14,8 +14,8 @@ android {
         applicationId = "org.opensourcepos.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "3.0.0-ospos34"
+        versionCode = 4
+        versionName = "4.0.0-culinary"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

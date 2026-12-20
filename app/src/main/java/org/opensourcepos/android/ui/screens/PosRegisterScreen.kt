@@ -79,6 +79,7 @@ fun PosRegisterScreen(
     config: StoreConfig,
     viewModel: PosViewModel,
     syncAndPrinterViewModel: org.opensourcepos.android.ui.viewmodel.SyncAndPrinterViewModel? = null,
+    kdsViewModel: org.opensourcepos.android.ui.viewmodel.KdsViewModel? = null,
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -86,9 +87,11 @@ fun PosRegisterScreen(
     val itemKits by viewModel.itemKits.collectAsState()
     val customers by viewModel.customers.collectAsState()
     val dinnerTables by viewModel.dinnerTables.collectAsState()
+    val deliveryChannels by viewModel.deliveryChannels.collectAsState()
     val suspendedSales by viewModel.suspendedSales.collectAsState()
     val recentSales by viewModel.recentSales.collectAsState()
     val btMessage = syncAndPrinterViewModel?.message?.collectAsState()?.value
+    val kdsMessage = kdsViewModel?.message?.collectAsState()?.value
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showScanner by remember { mutableStateOf(false) }
@@ -112,15 +115,22 @@ fun PosRegisterScreen(
             syncAndPrinterViewModel?.consumeMessage()
         }
     }
+    LaunchedEffect(kdsMessage) {
+        kdsMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            kdsViewModel?.consumeMessage()
+        }
+    }
 
     val customerLabel = uiState.selectedCustomer?.person?.fullName ?: "Pelanggan Umum"
     val tableLabel = uiState.selectedTable?.name?.let { " • $it" } ?: ""
+    val orderLabel = " • ${uiState.orderType.label}"
 
     Scaffold(
         topBar = {
             OsposTopBar(
-                title = "Kasir / Register",
-                subtitle = "$customerLabel$tableLabel",
+                title = "Kasir Kuliner",
+                subtitle = "$customerLabel$orderLabel$tableLabel",
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { showCustomerPicker = true }) {
@@ -144,27 +154,20 @@ fun PosRegisterScreen(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Mode selector + Table + Kits + KOT
+            // Order Type (Dine-In / Takeaway / Delivery) + Table + Kits + KDS/KOT
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                item {
+                items(org.opensourcepos.android.domain.model.OrderType.entries) { ot ->
                     FilterChip(
-                        selected = uiState.saleType == SaleType.POS,
-                        onClick = { viewModel.setSaleType(SaleType.POS) },
-                        label = { Text("Penjualan") }
+                        selected = uiState.orderType == ot,
+                        onClick = { viewModel.setOrderType(ot) },
+                        label = { Text(ot.label) }
                     )
                 }
-                item {
-                    FilterChip(
-                        selected = uiState.saleType == SaleType.RETURN,
-                        onClick = { viewModel.setSaleType(SaleType.RETURN) },
-                        label = { Text("Retur") }
-                    )
-                }
-                if (config.dinnerTablesEnabled && dinnerTables.isNotEmpty()) {
+                if (config.dinnerTablesEnabled && dinnerTables.isNotEmpty() && uiState.orderType == org.opensourcepos.android.domain.model.OrderType.DINE_IN) {
                     item {
                         FilterChip(
                             selected = uiState.selectedTable != null,
@@ -182,28 +185,65 @@ fun PosRegisterScreen(
                         )
                     }
                 }
-                if (uiState.cartLines.isNotEmpty() && syncAndPrinterViewModel != null) {
+                if (uiState.cartLines.isNotEmpty() && (kdsViewModel != null || syncAndPrinterViewModel != null)) {
                     item {
                         FilterChip(
                             selected = false,
                             onClick = {
-                                syncAndPrinterViewModel.sendDeltaKot(
-                                    saleId = uiState.suspendedSaleId,
-                                    dinnerTableName = uiState.selectedTable?.name,
-                                    cashierName = cashierName,
-                                    cartLines = uiState.cartLines,
-                                    note = uiState.comment
-                                )
+                                if (kdsViewModel != null) {
+                                    kdsViewModel.dispatchToKdsAndKitchenPrinter(
+                                        saleId = uiState.suspendedSaleId,
+                                        dinnerTableName = uiState.selectedTable?.name,
+                                        cashierName = cashierName,
+                                        orderType = uiState.orderType,
+                                        cartLines = uiState.cartLines,
+                                        orderNote = uiState.comment
+                                    )
+                                } else {
+                                    syncAndPrinterViewModel?.sendDeltaKot(
+                                        saleId = uiState.suspendedSaleId,
+                                        dinnerTableName = uiState.selectedTable?.name,
+                                        cashierName = cashierName,
+                                        cartLines = uiState.cartLines,
+                                        note = uiState.comment
+                                    )
+                                }
                             },
-                            label = { Text("Kirim Dapur (KOT)") }
+                            label = { Text("Kirim Dapur (KDS/KOT)") }
                         )
                     }
+                }
+                item {
+                    FilterChip(
+                        selected = uiState.saleType == SaleType.RETURN,
+                        onClick = {
+                            viewModel.setSaleType(if (uiState.saleType == SaleType.RETURN) SaleType.POS else SaleType.RETURN)
+                        },
+                        label = { Text("Retur") }
+                    )
                 }
                 if (suspendedSales.isNotEmpty()) {
                     item {
                         TextButton(onClick = { showSuspendedDialog = true }) {
-                            Text("Tertahan (${suspendedSales.size})")
+                            Text("Open Tab (${suspendedSales.size})")
                         }
+                    }
+                }
+            }
+
+            if (uiState.orderType == org.opensourcepos.android.domain.model.OrderType.DELIVERY && deliveryChannels.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(deliveryChannels.filter { it.enabled == 1 }, key = { it.channelCode }) { ch ->
+                        FilterChip(
+                            selected = uiState.deliveryChannel == ch.channelCode,
+                            onClick = { viewModel.setDeliveryChannel(ch.channelCode, ch.markupPercent) },
+                            label = {
+                                Text(ch.displayName + if (ch.markupPercent > 0) " (+${ch.markupPercent.toInt()}%)" else "")
+                            }
+                        )
                     }
                 }
             }

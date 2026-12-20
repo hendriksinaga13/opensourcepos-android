@@ -189,6 +189,9 @@ object EscPosCommandBuilder {
             out.write(CMD_BOLD_ON)
             out.writeLine("+${qtyStr}x ${item.name}".take(cols))
             out.write(CMD_BOLD_OFF)
+            if (item.modifiersSummary.isNotBlank()) {
+                out.writeLine("   + ${item.modifiersSummary}".take(cols))
+            }
             if (item.note.isNotBlank()) {
                 out.writeLine("   Catatan: ${item.note}".take(cols))
             }
@@ -221,7 +224,8 @@ data class KotLineItem(
     val itemId: Long,
     val name: String,
     val quantity: Double,
-    val note: String = ""
+    val note: String = "",
+    val modifiersSummary: String = ""
 )
 
 data class KotTicketData(
@@ -231,5 +235,7 @@ data class KotTicketData(
     val printedAtMillis: Long = System.currentTimeMillis(),
     val items: List<KotLineItem>,
     val orderNote: String = "",
-    val isAddition: Boolean = false
+    val isAddition: Boolean = false,
+    val stationLabel: String = "Dapur",
+    val orderTypeLabel: String = "Dine-In"
 )

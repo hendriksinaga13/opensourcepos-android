@@ -34,6 +34,9 @@ import org.opensourcepos.android.domain.model.SaleType
 data class PosUiState(
     val searchQuery: String = "",
     val saleType: SaleType = SaleType.POS,
+    val orderType: org.opensourcepos.android.domain.model.OrderType = org.opensourcepos.android.domain.model.OrderType.DINE_IN,
+    val deliveryChannel: String = "NONE",
+    val deliveryMarkupPercent: Double = 0.0,
     val selectedCustomer: CustomerWithPerson? = null,
     val selectedTable: DinnerTableEntity? = null,
     val cartLines: List<CartLineDraft> = emptyList(),
@@ -41,6 +44,7 @@ data class PosUiState(
     val comment: String = "",
     val suspendedSaleId: Long? = null,
     val totals: CartTotals = CartTotals(0.0, 0.0, 0.0, 0.0, emptyMap(), 0.0, 0.0, 0.0),
+    val serviceChargeAmount: Double = 0.0,
     val lastReceipt: ReceiptData? = null,
     val lookedUpGiftcard: GiftcardEntity? = null,
     val message: String? = null
@@ -77,6 +81,10 @@ class PosViewModel(
         container.dinnerTableRepository.observeTables()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val deliveryChannels: StateFlow<List<org.opensourcepos.android.data.local.entity.DeliveryChannelConfigEntity>> =
+        container.deliveryChannelRepository.observeChannels()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val suspendedSales: StateFlow<List<SaleEntity>> =
         container.salesRepository.observeSuspendedSales()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -87,12 +95,22 @@ class PosViewModel(
 
     private var taxIncluded: Boolean = false
     private var rewardPointValue: Double = 1000.0
+    private var serviceChargeEnabled: Boolean = false
+    private var serviceChargePercent: Double = 5.0
+    private var serviceChargeDineInOnly: Boolean = true
+    private var pb1CascadeServiceCharge: Boolean = true
+    private var defaultTaxRate: Double = 10.0
 
     init {
         viewModelScope.launch {
             container.configRepository.observeStoreConfig().collect { cfg ->
                 taxIncluded = cfg.taxIncluded
                 rewardPointValue = cfg.rewardPointValue
+                serviceChargeEnabled = cfg.serviceChargeEnabled
+                serviceChargePercent = cfg.serviceChargePercent
+                serviceChargeDineInOnly = cfg.serviceChargeDineInOnly
+                pb1CascadeServiceCharge = cfg.pb1CascadeServiceCharge
+                defaultTaxRate = cfg.defaultTaxRate
                 recalculate()
             }
         }
@@ -105,6 +123,29 @@ class PosViewModel(
 
     fun setSaleType(type: SaleType) {
         _uiState.update { it.copy(saleType = type) }
+        recalculate()
+    }
+
+    fun setOrderType(orderType: org.opensourcepos.android.domain.model.OrderType) {
+        _uiState.update { state ->
+            val clearChannel = orderType != org.opensourcepos.android.domain.model.OrderType.DELIVERY
+            state.copy(
+                orderType = orderType,
+                deliveryChannel = if (clearChannel) "NONE" else state.deliveryChannel,
+                deliveryMarkupPercent = if (clearChannel) 0.0 else state.deliveryMarkupPercent
+            )
+        }
+        recalculate()
+    }
+
+    fun setDeliveryChannel(code: String, markupPercent: Double) {
+        _uiState.update {
+            it.copy(
+                orderType = org.opensourcepos.android.domain.model.OrderType.DELIVERY,
+                deliveryChannel = code,
+                deliveryMarkupPercent = markupPercent
+            )
+        }
         recalculate()
     }
 
@@ -367,7 +408,9 @@ class PosViewModel(
                     saleType = state.saleType,
                     comment = state.comment,
                     replacingSuspendedSaleId = state.suspendedSaleId,
-                    dinnerTableId = state.selectedTable?.dinnerTableId
+                    dinnerTableId = state.selectedTable?.dinnerTableId,
+                    orderType = state.orderType,
+                    deliveryChannel = state.deliveryChannel
                 )
                 container.salesRepository.buildReceiptData(saleId)
             }.fold(
@@ -406,14 +449,16 @@ class PosViewModel(
                     saleType = state.saleType,
                     comment = state.comment,
                     replacingSuspendedSaleId = state.suspendedSaleId,
-                    dinnerTableId = state.selectedTable?.dinnerTableId
+                    dinnerTableId = state.selectedTable?.dinnerTableId,
+                    orderType = state.orderType,
+                    deliveryChannel = state.deliveryChannel
                 )
             }.fold(
                 onSuccess = {
                     _uiState.update {
                         PosUiState(
                             searchQuery = it.searchQuery,
-                            message = "Transaksi ditahan (Suspended)"
+                            message = "Transaksi ditahan (Open Tab / Suspended)"
                         )
                     }
                 },
@@ -449,19 +494,24 @@ class PosViewModel(
                     costPrice = item.itemCostPrice,
                     discount = item.discount,
                     discountType = DiscountType.fromCode(item.discountType),
-                    taxes = taxes
+                    taxes = taxes,
+                    modifiersSummary = item.modifiersSummary,
+                    itemNote = item.itemNote,
+                    kitchenStation = itemEntity?.kitchenStation ?: "KITCHEN"
                 )
             }
             _uiState.update {
                 it.copy(
                     saleType = SaleType.fromCode(detail.sale.saleType),
+                    orderType = org.opensourcepos.android.domain.model.OrderType.fromCode(detail.sale.orderType),
+                    deliveryChannel = detail.sale.deliveryChannel,
                     selectedCustomer = customer,
                     selectedTable = table,
                     cartLines = restoredLines,
                     payments = detail.payments.map { p -> PaymentDraft(p.paymentType, p.paymentAmount) },
                     comment = detail.sale.comment,
                     suspendedSaleId = detail.sale.saleId,
-                    message = "Transaksi tertahan dimuat kembali"
+                    message = "Pesanan tertahan dimuat kembali"
                 )
             }
             recalculate()
@@ -500,12 +550,38 @@ class PosViewModel(
                 customerTaxable = customerTaxable
             )
         }
-        val totals = TaxAndDiscountCalculator.calculateCart(
+        val baseTotals = TaxAndDiscountCalculator.calculateCart(
             lines = calcLines,
             payments = state.payments.map { it.amount },
             taxIncluded = taxIncluded
         )
-        _uiState.update { it.copy(totals = totals) }
+        val scResult = if (!isReturn) {
+            org.opensourcepos.android.domain.calculator.CulinaryPricingCalculator.calculateServiceChargeAndPb1(
+                netSubtotal = baseTotals.subtotal,
+                baseTotalTax = baseTotals.totalTax,
+                baseGrandTotal = baseTotals.grandTotal,
+                orderType = state.orderType,
+                serviceChargeEnabled = serviceChargeEnabled,
+                serviceChargePercent = serviceChargePercent,
+                serviceChargeDineInOnly = serviceChargeDineInOnly,
+                pb1CascadeOnServiceCharge = pb1CascadeServiceCharge && customerTaxable,
+                pb1Percent = defaultTaxRate
+            )
+        } else {
+            org.opensourcepos.android.domain.calculator.CulinaryChargeResult(
+                0.0, 0.0, baseTotals.totalTax, baseTotals.grandTotal
+            )
+        }
+
+        val paid = baseTotals.totalPaid
+        val diff = scResult.adjustedGrandTotal - paid
+        val finalTotals = baseTotals.copy(
+            totalTax = scResult.adjustedTotalTax,
+            grandTotal = scResult.adjustedGrandTotal,
+            amountDue = if (diff > 0.0) TaxAndDiscountCalculator.roundMoney(diff) else 0.0,
+            changeDue = if (diff < 0.0) TaxAndDiscountCalculator.roundMoney(kotlin.math.abs(diff)) else 0.0
+        )
+        _uiState.update { it.copy(totals = finalTotals, serviceChargeAmount = scResult.serviceChargeAmount) }
     }
 
     companion object {

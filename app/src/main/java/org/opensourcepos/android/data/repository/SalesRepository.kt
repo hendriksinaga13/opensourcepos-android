@@ -27,7 +27,10 @@ data class CartLineDraft(
     val costPrice: Double,
     val discount: Double = 0.0,
     val discountType: DiscountType = DiscountType.PERCENT,
-    val taxes: List<TaxRateInput> = emptyList()
+    val taxes: List<TaxRateInput> = emptyList(),
+    val modifiersSummary: String = "",
+    val itemNote: String = "",
+    val kitchenStation: String = "KITCHEN"
 )
 
 data class PaymentDraft(
@@ -50,7 +53,8 @@ class SalesRepository(
     private val rewardsRepository: RewardsRepository = RewardsRepository(db),
     private val dinnerTableRepository: DinnerTableRepository = DinnerTableRepository(db),
     private val syncRepository: SyncRepository? = null,
-    private val receivableRepository: ReceivableRepository = ReceivableRepository(db)
+    private val receivableRepository: ReceivableRepository = ReceivableRepository(db),
+    private val recipeRepository: RecipeRepository = RecipeRepository(db)
 ) {
 
     private val salesDao = db.salesDao()
@@ -75,7 +79,9 @@ class SalesRepository(
         saleType: SaleType,
         comment: String = "",
         replacingSuspendedSaleId: Long? = null,
-        dinnerTableId: Long? = null
+        dinnerTableId: Long? = null,
+        orderType: org.opensourcepos.android.domain.model.OrderType = org.opensourcepos.android.domain.model.OrderType.DINE_IN,
+        deliveryChannel: String = "NONE"
     ): Long = db.withTransaction {
         require(lines.isNotEmpty()) { "Keranjang belanja tidak boleh kosong" }
 
@@ -106,6 +112,28 @@ class SalesRepository(
             taxIncluded = config.taxIncluded
         )
 
+        // Culinary Service Charge + cascading PB1 on Service Charge
+        val culinaryCharges = if (!isReturn) {
+            org.opensourcepos.android.domain.calculator.CulinaryPricingCalculator.calculateServiceChargeAndPb1(
+                netSubtotal = cartTotals.subtotal,
+                baseTotalTax = cartTotals.totalTax,
+                baseGrandTotal = cartTotals.grandTotal,
+                orderType = orderType,
+                serviceChargeEnabled = config.serviceChargeEnabled,
+                serviceChargePercent = config.serviceChargePercent,
+                serviceChargeDineInOnly = config.serviceChargeDineInOnly,
+                pb1CascadeOnServiceCharge = config.pb1CascadeServiceCharge && customerTaxable,
+                pb1Percent = config.defaultTaxRate
+            )
+        } else {
+            org.opensourcepos.android.domain.calculator.CulinaryChargeResult(
+                0.0, 0.0, cartTotals.totalTax, cartTotals.grandTotal
+            )
+        }
+
+        val finalTotalTax = culinaryCharges.adjustedTotalTax
+        val finalGrandTotal = culinaryCharges.adjustedGrandTotal
+
         val previousSuspended = replacingSuspendedSaleId?.let { salesDao.getSaleById(it) }
         if (replacingSuspendedSaleId != null) {
             salesDao.deleteSaleById(replacingSuspendedSaleId)
@@ -125,10 +153,13 @@ class SalesRepository(
                 saleType = saleType.code,
                 subtotal = cartTotals.subtotal,
                 totalDiscount = cartTotals.totalDiscount,
-                totalTax = cartTotals.totalTax,
-                grandTotal = cartTotals.grandTotal,
+                totalTax = finalTotalTax,
+                grandTotal = finalGrandTotal,
                 dinnerTableId = dinnerTableId,
-                rewardPointsRedeemed = totalRewardPointsRedeemed
+                rewardPointsRedeemed = totalRewardPointsRedeemed,
+                orderType = orderType.code,
+                deliveryChannel = deliveryChannel,
+                serviceCharge = culinaryCharges.serviceChargeAmount
             )
         )
 
@@ -149,7 +180,9 @@ class SalesRepository(
                 discount = line.discount,
                 discountType = line.discountType.code,
                 lineTotal = calc.lineTotal,
-                itemLocation = locationId
+                itemLocation = locationId,
+                modifiersSummary = line.modifiersSummary,
+                itemNote = line.itemNote
             )
             calc.taxes.forEach { t ->
                 saleItemTaxes += SaleItemTaxEntity(
@@ -162,27 +195,38 @@ class SalesRepository(
                 )
             }
 
-            // Deduct/return stock only for COMPLETED sales
+            // Deduct/return stock only for COMPLETED sales (use BOM Recipe ingredients if configured)
             if (saleStatus == SaleStatus.COMPLETED) {
-                val currentQty = catalogDao.getItemQuantity(line.itemId, locationId)?.quantity ?: 0.0
-                val delta = -line.quantity // positive sale -> negative delta; return (-qty) -> positive delta
-                catalogDao.upsertItemQuantity(
-                    ItemQuantityEntity(
-                        itemId = line.itemId,
-                        locationId = locationId,
-                        quantity = currentQty + delta
-                    )
+                val usedRecipe = recipeRepository.deductOrReturnIngredientsIfRecipeExists(
+                    menuItemId = line.itemId,
+                    signedSaleQuantity = line.quantity,
+                    locationId = locationId,
+                    employeeId = employeeId,
+                    saleId = tempSaleId,
+                    isReturn = isReturn,
+                    nowMillis = now
                 )
-                catalogDao.insertInventoryLog(
-                    InventoryEntity(
-                        transItems = line.itemId,
-                        transUser = employeeId,
-                        transDate = now,
-                        transComment = if (isReturn) "Retur POS #$tempSaleId" else "Penjualan POS #$tempSaleId",
-                        transLocation = locationId,
-                        transInventory = delta
+                if (!usedRecipe) {
+                    val currentQty = catalogDao.getItemQuantity(line.itemId, locationId)?.quantity ?: 0.0
+                    val delta = -line.quantity // positive sale -> negative delta; return (-qty) -> positive delta
+                    catalogDao.upsertItemQuantity(
+                        ItemQuantityEntity(
+                            itemId = line.itemId,
+                            locationId = locationId,
+                            quantity = currentQty + delta
+                        )
                     )
-                )
+                    catalogDao.insertInventoryLog(
+                        InventoryEntity(
+                            transItems = line.itemId,
+                            transUser = employeeId,
+                            transDate = now,
+                            transComment = if (isReturn) "Retur POS #$tempSaleId" else "Penjualan POS #$tempSaleId",
+                            transLocation = locationId,
+                            transInventory = delta
+                        )
+                    )
+                }
             }
         }
 
@@ -347,7 +391,9 @@ class SalesRepository(
                     quantity = item.quantityPurchased,
                     unitPrice = item.itemUnitPrice,
                     discountAmount = disc,
-                    lineTotal = item.lineTotal
+                    lineTotal = item.lineTotal,
+                    modifiersSummary = item.modifiersSummary,
+                    itemNote = item.itemNote
                 )
             },
             subtotal = sale.subtotal,
@@ -360,7 +406,10 @@ class SalesRepository(
             dinnerTableName = tableName,
             taxBreakdown = taxBreakdown,
             rewardPointsEarned = sale.rewardPointsEarned,
-            rewardPointsBalance = customerWithPerson?.customer?.points
+            rewardPointsBalance = customerWithPerson?.customer?.points,
+            orderTypeLabel = org.opensourcepos.android.domain.model.OrderType.fromCode(sale.orderType).label,
+            deliveryChannelLabel = org.opensourcepos.android.domain.model.DeliveryChannel.fromCode(sale.deliveryChannel).label,
+            serviceChargeAmount = sale.serviceCharge
         )
     }
 }

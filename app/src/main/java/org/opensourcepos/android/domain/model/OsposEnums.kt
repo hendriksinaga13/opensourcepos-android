@@ -68,7 +68,10 @@ enum class OsposPermission(val id: String, val moduleId: String, val label: Stri
     ATTRIBUTES("attributes", "attributes", "Atribut Dinamis"),
     TAXES("taxes", "taxes", "Pajak Multi-Tier"),
     GIFTCARDS("giftcards", "giftcards", "Giftcard"),
-    DINNER_TABLES("dinner_tables", "dinner_tables", "Meja / Dinner Tables"),
+    DINNER_TABLES("dinner_tables", "dinner_tables", "Meja & Open Tab"),
+    KDS("kds", "kds", "Layar Dapur (KDS)"),
+    MODIFIERS("modifiers", "modifiers", "Modifier & Topping"),
+    RECIPES("recipes", "recipes", "Resep & Bahan Baku (BOM)"),
     CUSTOMERS("customers", "customers", "Pelanggan & Reward"),
     SUPPLIERS("suppliers", "suppliers", "Pemasok"),
     RECEIVINGS("receivings", "receivings", "Penerimaan Barang"),
@@ -178,5 +181,69 @@ enum class PrinterConnectionType(val code: String, val label: String) {
     companion object {
         fun fromCode(code: String): PrinterConnectionType =
             entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: BLUETOOTH
+    }
+}
+
+// ==================== CULINARY / F&B ENUMS ====================
+
+enum class OrderType(val code: String, val label: String) {
+    DINE_IN("DINE_IN", "Dine-In"),
+    TAKEAWAY("TAKEAWAY", "Takeaway"),
+    DELIVERY("DELIVERY", "Delivery / Ojol");
+
+    companion object {
+        fun fromCode(code: String): OrderType =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: DINE_IN
+    }
+}
+
+enum class DeliveryChannel(val code: String, val label: String) {
+    NONE("NONE", "Langsung"),
+    GOFOOD("GOFOOD", "GoFood"),
+    GRABFOOD("GRABFOOD", "GrabFood"),
+    SHOPEEFOOD("SHOPEEFOOD", "ShopeeFood"),
+    OWN_COURIER("OWN_COURIER", "Kurir Toko");
+
+    companion object {
+        fun fromCode(code: String): DeliveryChannel =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: NONE
+    }
+}
+
+enum class KitchenStation(val code: String, val label: String) {
+    KITCHEN("KITCHEN", "Dapur"),
+    BAR("BAR", "Bar / Minuman"),
+    NONE("NONE", "Tanpa Dapur");
+
+    companion object {
+        fun fromCode(code: String): KitchenStation =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: KITCHEN
+    }
+}
+
+enum class KdsStatus(val code: Int, val label: String) {
+    QUEUED(0, "Antre"),
+    PREPARING(1, "Dimasak"),
+    READY(2, "Siap Saji"),
+    SERVED(3, "Selesai");
+
+    fun next(): KdsStatus = when (this) {
+        QUEUED -> PREPARING
+        PREPARING -> READY
+        READY -> SERVED
+        SERVED -> SERVED
+    }
+
+    companion object {
+        fun fromCode(code: Int): KdsStatus = entries.firstOrNull { it.code == code } ?: QUEUED
+    }
+}
+
+enum class ItemKind(val code: Int, val label: String) {
+    MENU_ITEM(0, "Menu Jual"),
+    INGREDIENT(1, "Bahan Baku");
+
+    companion object {
+        fun fromCode(code: Int): ItemKind = entries.firstOrNull { it.code == code } ?: MENU_ITEM
     }
 }
