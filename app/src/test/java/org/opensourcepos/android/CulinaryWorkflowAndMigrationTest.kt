@@ -416,4 +416,30 @@ class CulinaryWorkflowAndMigrationTest {
         val vipTables = tableRepo.observeTables().first().filter { it.areaName == "VIP" }
         assertEquals(vipTables.size, vipTables.map { it.posX to it.posY }.distinct().size)
     }
+
+    @Test
+    fun productFavoritesAndCustomDragDropOrderPersistsInCatalog() = runTest {
+        val initial = catalogRepo.observeItemsWithStock(1L).first()
+        assertTrue(initial.size >= 3)
+        val firstId = initial[0].item.itemId
+        val secondId = initial[1].item.itemId
+        val thirdId = initial[2].item.itemId
+
+        // Drag & drop custom order: put thirdId first, then firstId, then secondId
+        catalogRepo.saveProductOrder(listOf(thirdId, firstId, secondId))
+        val afterReorder = catalogRepo.observeItemsWithStock(1L).first()
+        assertEquals(thirdId, afterReorder[0].item.itemId)
+
+        // Pin secondId as favorite -> jumps to very top regardless of sortOrder
+        catalogRepo.toggleFavorite(secondId, true)
+        val afterFav = catalogRepo.observeItemsWithStock(1L).first()
+        assertEquals(secondId, afterFav[0].item.itemId)
+        assertEquals(1, afterFav[0].item.isFavorite)
+
+        // Reset sort order & unpin favorite
+        catalogRepo.toggleFavorite(secondId, false)
+        catalogRepo.resetProductOrder()
+        val afterReset = catalogRepo.observeItemsWithStock(1L).first()
+        assertEquals(0, afterReset.first { it.item.itemId == thirdId }.item.sortOrder)
+    }
 }

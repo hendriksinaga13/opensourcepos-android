@@ -439,14 +439,15 @@ class Phase2WorkflowAndMigrationTest {
         rawDb.execSQL("INSERT INTO ospos_items (item_id, name, category, item_number, description, cost_price, unit_price, reorder_level, receiving_quantity, deleted) VALUES (99, 'Legacy V1 Kopi', 'Minuman', 'V1-99', 'From v1', 10000.0, 20000.0, 2.0, 1.0, 0)")
         rawDb.close()
 
-        // Open with Room v6 + MIGRATION_1_2 .. MIGRATION_5_6 (Room validates full schema!)
+        // Open with Room v7 + MIGRATION_1_2 .. MIGRATION_6_7 (Room validates full schema!)
         val migratedDb = Room.databaseBuilder(context, OsposDatabase::class.java, dbName)
             .addMigrations(
                 OsposMigrations.MIGRATION_1_2,
                 OsposMigrations.MIGRATION_2_3,
                 OsposMigrations.MIGRATION_3_4,
                 OsposMigrations.MIGRATION_4_5,
-                OsposMigrations.MIGRATION_5_6
+                OsposMigrations.MIGRATION_5_6,
+                OsposMigrations.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -455,6 +456,13 @@ class Phase2WorkflowAndMigrationTest {
             val legacyItem = migratedDb.catalogDao().getItemById(99L)
             assertNotNull(legacyItem)
             assertEquals("Legacy V1 Kopi", legacyItem!!.name)
+
+            // Verify v7 product favorites & sort_order columns work on migrated v1 item
+            migratedDb.catalogDao().updateFavorite(99L, 1)
+            migratedDb.catalogDao().updateSortOrder(99L, 5)
+            val updatedLegacy = migratedDb.catalogDao().getItemById(99L)!!
+            assertEquals(1, updatedLegacy.isFavorite)
+            assertEquals(5, updatedLegacy.sortOrder)
 
             // Verify Phase 2 & v6 Floor Plan table columns are writable after migration
             val tableId = migratedDb.dinnerTableDao().insertTable(

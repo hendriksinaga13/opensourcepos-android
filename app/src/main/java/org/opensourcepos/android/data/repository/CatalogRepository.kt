@@ -40,6 +40,22 @@ class CatalogRepository(private val db: OsposDatabase) {
     suspend fun getTaxesForItem(itemId: Long): List<ItemTaxEntity> =
         catalogDao.getTaxesForItem(itemId)
 
+    suspend fun toggleFavorite(itemId: Long, isFavorite: Boolean) {
+        catalogDao.updateFavorite(itemId, if (isFavorite) 1 else 0)
+    }
+
+    suspend fun saveProductOrder(orderedItemIds: List<Long>) = db.withTransaction {
+        val pairs = org.opensourcepos.android.domain.calculator.ProductReorderCalculator
+            .normalizeSortOrders(orderedItemIds)
+        for ((itemId, sortOrder) in pairs) {
+            catalogDao.updateSortOrder(itemId, sortOrder)
+        }
+    }
+
+    suspend fun resetProductOrder() {
+        catalogDao.resetAllSortOrders()
+    }
+
     suspend fun saveItem(
         item: ItemEntity,
         taxName: String?,

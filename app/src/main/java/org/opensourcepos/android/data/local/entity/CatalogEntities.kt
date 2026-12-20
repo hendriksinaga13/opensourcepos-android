@@ -105,7 +105,11 @@ data class ItemEntity(
     @ColumnInfo(name = "item_kind")
     val itemKind: Int = 0, // 0=MENU_ITEM, 1=INGREDIENT
     @ColumnInfo(name = "unit_of_measure")
-    val unitOfMeasure: String = "pcs"
+    val unitOfMeasure: String = "pcs",
+    @ColumnInfo(name = "is_favorite")
+    val isFavorite: Int = 0, // 0=Biasa, 1=Favorit
+    @ColumnInfo(name = "sort_order")
+    val sortOrder: Int = 0
 )
 
 @Entity(
