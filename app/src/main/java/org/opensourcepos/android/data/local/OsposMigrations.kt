@@ -481,4 +481,68 @@ object OsposMigrations {
             )
         }
     }
+
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // 1. Extend ospos_delivery_channels with Ojol Bridge API config & auto-accept settings
+            db.execSQL("ALTER TABLE ospos_delivery_channels ADD COLUMN api_base_url TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE ospos_delivery_channels ADD COLUMN api_token TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE ospos_delivery_channels ADD COLUMN outlet_id TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE ospos_delivery_channels ADD COLUMN auto_accept INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE ospos_delivery_channels ADD COLUMN auto_print_kot INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE ospos_delivery_channels ADD COLUMN polling_interval_sec INTEGER NOT NULL DEFAULT 15")
+
+            // 2. Incoming Ojol Orders
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_ojol_orders` (
+                    `ojol_order_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `external_order_id` TEXT NOT NULL,
+                    `channel_code` TEXT NOT NULL,
+                    `short_order_code` TEXT NOT NULL,
+                    `status` TEXT NOT NULL,
+                    `customer_name` TEXT NOT NULL,
+                    `driver_name` TEXT NOT NULL,
+                    `driver_phone` TEXT NOT NULL,
+                    `pickup_pin` TEXT NOT NULL,
+                    `order_note` TEXT NOT NULL,
+                    `subtotal` REAL NOT NULL,
+                    `commission_amount` REAL NOT NULL,
+                    `net_payout` REAL NOT NULL,
+                    `linked_sale_id` INTEGER,
+                    `reject_reason` TEXT NOT NULL,
+                    `is_simulated` INTEGER NOT NULL,
+                    `raw_payload_json` TEXT NOT NULL,
+                    `received_at` INTEGER NOT NULL,
+                    `updated_at` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ospos_ojol_orders_external_order_id` ON `ospos_ojol_orders` (`external_order_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_ojol_orders_channel_code` ON `ospos_ojol_orders` (`channel_code`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_ojol_orders_status` ON `ospos_ojol_orders` (`status`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_ojol_orders_received_at` ON `ospos_ojol_orders` (`received_at`)")
+
+            // 3. Incoming Ojol Order Items
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_ojol_order_items` (
+                    `ojol_item_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `ojol_order_id` INTEGER NOT NULL,
+                    `external_sku` TEXT NOT NULL,
+                    `matched_item_id` INTEGER,
+                    `item_name` TEXT NOT NULL,
+                    `quantity` REAL NOT NULL,
+                    `unit_price` REAL NOT NULL,
+                    `modifiers_summary` TEXT NOT NULL,
+                    `item_note` TEXT NOT NULL,
+                    `kitchen_station` TEXT NOT NULL,
+                    FOREIGN KEY(`ojol_order_id`) REFERENCES `ospos_ojol_orders`(`ojol_order_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_ojol_order_items_ojol_order_id` ON `ospos_ojol_order_items` (`ojol_order_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_ojol_order_items_matched_item_id` ON `ospos_ojol_order_items` (`matched_item_id`)")
+        }
+    }
 }

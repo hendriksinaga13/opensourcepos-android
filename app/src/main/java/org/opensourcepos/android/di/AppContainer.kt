@@ -7,6 +7,8 @@ import org.opensourcepos.android.data.hardware.PrinterRouter
 import org.opensourcepos.android.data.local.DatabaseSeeder
 import org.opensourcepos.android.data.local.OsposDatabase
 import org.opensourcepos.android.data.preferences.SessionPreferences
+import org.opensourcepos.android.data.remote.OjolApiClient
+import org.opensourcepos.android.data.remote.OkHttpOjolApiClient
 import org.opensourcepos.android.data.remote.OkHttpOsposApiClient
 import org.opensourcepos.android.data.remote.OsposApiClient
 import org.opensourcepos.android.data.repository.AttributeRepository
@@ -22,6 +24,7 @@ import org.opensourcepos.android.data.repository.ItemKitRepository
 import org.opensourcepos.android.data.repository.KdsRepository
 import org.opensourcepos.android.data.repository.KotRepository
 import org.opensourcepos.android.data.repository.ModifierRepository
+import org.opensourcepos.android.data.repository.OjolOrderRepository
 import org.opensourcepos.android.data.repository.ReceivableRepository
 import org.opensourcepos.android.data.repository.ReceivingRepository
 import org.opensourcepos.android.data.repository.RecipeRepository
@@ -43,6 +46,7 @@ class AppContainer(context: Context) {
     val bluetoothPrinter: BluetoothEscPosPrinter = BluetoothEscPosPrinter(context.applicationContext)
     val networkPrinter: NetworkEscPosPrinter = NetworkEscPosPrinter()
     val apiClient: OsposApiClient = OkHttpOsposApiClient()
+    val ojolApiClient: OjolApiClient = OkHttpOjolApiClient()
 
     // Phase 1 Repositories
     val authRepository: AuthRepository = AuthRepository(database)
@@ -91,4 +95,14 @@ class AppContainer(context: Context) {
 
     val tableOperationsRepository: TableOperationsRepository =
         TableOperationsRepository(database, salesRepository, dinnerTableRepository)
+
+    // Ojol API Incoming Order Hub Repository (v4.1)
+    val ojolOrderRepository: OjolOrderRepository = OjolOrderRepository(
+        db = database,
+        ojolApiClient = ojolApiClient,
+        deliveryChannelRepository = deliveryChannelRepository,
+        kdsRepository = kdsRepository,
+        salesRepository = salesRepository,
+        printerRouter = printerRouter
+    )
 }

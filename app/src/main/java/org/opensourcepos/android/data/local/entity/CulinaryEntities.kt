@@ -129,5 +129,17 @@ data class DeliveryChannelConfigEntity(
     @ColumnInfo(name = "commission_percent")
     val commissionPercent: Double = 0.0,
     @ColumnInfo(name = "enabled")
-    val enabled: Int = 1
+    val enabled: Int = 1,
+    @ColumnInfo(name = "api_base_url")
+    val apiBaseUrl: String = "",
+    @ColumnInfo(name = "api_token")
+    val apiToken: String = "",
+    @ColumnInfo(name = "outlet_id")
+    val outletId: String = "",
+    @ColumnInfo(name = "auto_accept")
+    val autoAccept: Int = 0, // 0=Manual Confirm, 1=Auto-Accept
+    @ColumnInfo(name = "auto_print_kot")
+    val autoPrintKot: Int = 1, // 1=Auto cetak KOT saat diterima
+    @ColumnInfo(name = "polling_interval_sec")
+    val pollingIntervalSec: Int = 15
 )

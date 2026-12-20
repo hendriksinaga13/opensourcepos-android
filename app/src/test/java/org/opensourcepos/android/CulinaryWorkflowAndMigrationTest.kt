@@ -170,7 +170,7 @@ class CulinaryWorkflowAndMigrationTest {
                 category = "Minuman",
                 costPrice = 0.0,
                 unitPrice = 32_000.0,
-                itemKind = ItemKind.MENU.code,
+                itemKind = ItemKind.MENU_ITEM.code,
                 unitOfMeasure = "cup",
                 kitchenStation = KitchenStation.BAR.code
             ),
