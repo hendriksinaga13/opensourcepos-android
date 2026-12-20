@@ -1,0 +1,369 @@
+package org.opensourcepos.android.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.opensourcepos.android.data.local.dao.CustomerWithPerson
+import org.opensourcepos.android.data.local.dao.ItemWithStock
+import org.opensourcepos.android.data.local.entity.SaleEntity
+import org.opensourcepos.android.data.repository.CartLineDraft
+import org.opensourcepos.android.data.repository.PaymentDraft
+import org.opensourcepos.android.di.AppContainer
+import org.opensourcepos.android.domain.calculator.CartTotals
+import org.opensourcepos.android.domain.calculator.LineCalculationInput
+import org.opensourcepos.android.domain.calculator.ReceiptData
+import org.opensourcepos.android.domain.calculator.TaxAndDiscountCalculator
+import org.opensourcepos.android.domain.calculator.TaxRateInput
+import org.opensourcepos.android.domain.model.DiscountType
+import org.opensourcepos.android.domain.model.SaleStatus
+import org.opensourcepos.android.domain.model.SaleType
+
+data class PosUiState(
+    val searchQuery: String = "",
+    val saleType: SaleType = SaleType.POS,
+    val selectedCustomer: CustomerWithPerson? = null,
+    val cartLines: List<CartLineDraft> = emptyList(),
+    val payments: List<PaymentDraft> = emptyList(),
+    val comment: String = "",
+    val suspendedSaleId: Long? = null,
+    val totals: CartTotals = CartTotals(0.0, 0.0, 0.0, 0.0, emptyMap(), 0.0, 0.0, 0.0),
+    val lastReceipt: ReceiptData? = null,
+    val message: String? = null
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PosViewModel(
+    private val container: AppContainer,
+    private val locationIdFlow: StateFlow<Long>
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(PosUiState())
+    val uiState: StateFlow<PosUiState> = _uiState.asStateFlow()
+
+    private val searchQueryFlow = MutableStateFlow("")
+
+    val itemsWithStock: StateFlow<List<ItemWithStock>> = locationIdFlow
+        .flatMapLatest { locId ->
+            searchQueryFlow.flatMapLatest { query ->
+                container.catalogRepository.searchItemsWithStock(locId, query)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val customers: StateFlow<List<CustomerWithPerson>> =
+        container.catalogRepository.observeCustomers()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val suspendedSales: StateFlow<List<SaleEntity>> =
+        container.salesRepository.observeSuspendedSales()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val recentSales: StateFlow<List<SaleEntity>> =
+        container.salesRepository.observeRecentCompletedSales()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private var taxIncluded: Boolean = false
+
+    init {
+        viewModelScope.launch {
+            container.configRepository.observeStoreConfig().collect { cfg ->
+                taxIncluded = cfg.taxIncluded
+                recalculate()
+            }
+        }
+    }
+
+    fun updateSearch(query: String) {
+        searchQueryFlow.value = query
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun setSaleType(type: SaleType) {
+        _uiState.update { it.copy(saleType = type) }
+        recalculate()
+    }
+
+    fun selectCustomer(customer: CustomerWithPerson?) {
+        _uiState.update { state ->
+            val defaultDiscount = customer?.customer?.discountPercent ?: 0.0
+            val updatedLines = if (defaultDiscount > 0.0) {
+                state.cartLines.map { line ->
+                    if (line.discount == 0.0) line.copy(discount = defaultDiscount, discountType = DiscountType.PERCENT)
+                    else line
+                }
+            } else {
+                state.cartLines
+            }
+            state.copy(selectedCustomer = customer, cartLines = updatedLines)
+        }
+        recalculate()
+    }
+
+    fun addItemByBarcode(barcode: String) {
+        viewModelScope.launch {
+            val item = container.catalogRepository.getItemByBarcode(barcode)
+            if (item == null) {
+                _uiState.update { it.copy(message = "Barcode '$barcode' tidak ditemukan") }
+            } else {
+                addItemToCart(
+                    itemId = item.itemId,
+                    name = item.name,
+                    unitPrice = item.unitPrice,
+                    costPrice = item.costPrice
+                )
+            }
+        }
+    }
+
+    fun addItemToCart(itemId: Long, name: String, unitPrice: Double, costPrice: Double) {
+        viewModelScope.launch {
+            val taxes = container.catalogRepository.getTaxesForItem(itemId)
+                .map { TaxRateInput(it.name, it.percent) }
+            val defaultDiscount = _uiState.value.selectedCustomer?.customer?.discountPercent ?: 0.0
+
+            _uiState.update { state ->
+                val existingIndex = state.cartLines.indexOfFirst { it.itemId == itemId }
+                val newLines = state.cartLines.toMutableList()
+                if (existingIndex >= 0) {
+                    val existing = newLines[existingIndex]
+                    newLines[existingIndex] = existing.copy(quantity = existing.quantity + 1.0)
+                } else {
+                    newLines += CartLineDraft(
+                        itemId = itemId,
+                        itemName = name,
+                        quantity = 1.0,
+                        unitPrice = unitPrice,
+                        costPrice = costPrice,
+                        discount = defaultDiscount,
+                        discountType = DiscountType.PERCENT,
+                        taxes = taxes
+                    )
+                }
+                state.copy(cartLines = newLines)
+            }
+            recalculate()
+        }
+    }
+
+    fun updateLineQuantity(itemId: Long, newQty: Double) {
+        _uiState.update { state ->
+            val updated = if (newQty <= 0.0) {
+                state.cartLines.filterNot { it.itemId == itemId }
+            } else {
+                state.cartLines.map { if (it.itemId == itemId) it.copy(quantity = newQty) else it }
+            }
+            state.copy(cartLines = updated)
+        }
+        recalculate()
+    }
+
+    fun updateLinePricing(itemId: Long, unitPrice: Double, discount: Double, discountType: DiscountType) {
+        _uiState.update { state ->
+            val updated = state.cartLines.map {
+                if (it.itemId == itemId) {
+                    it.copy(unitPrice = unitPrice, discount = discount, discountType = discountType)
+                } else it
+            }
+            state.copy(cartLines = updated)
+        }
+        recalculate()
+    }
+
+    fun addPayment(paymentType: String, amount: Double) {
+        if (amount == 0.0) return
+        _uiState.update { it.copy(payments = it.payments + PaymentDraft(paymentType, amount)) }
+        recalculate()
+    }
+
+    fun removePaymentAt(index: Int) {
+        _uiState.update { state ->
+            val list = state.payments.toMutableList()
+            if (index in list.indices) list.removeAt(index)
+            state.copy(payments = list)
+        }
+        recalculate()
+    }
+
+    fun updateComment(comment: String) {
+        _uiState.update { it.copy(comment = comment) }
+    }
+
+    fun clearCart() {
+        _uiState.update {
+            PosUiState(searchQuery = it.searchQuery)
+        }
+    }
+
+    fun completeSale(employeeId: Long) {
+        val state = _uiState.value
+        if (state.cartLines.isEmpty()) {
+            _uiState.update { it.copy(message = "Keranjang masih kosong") }
+            return
+        }
+        val effectivePayments = if (state.payments.isEmpty()) {
+            listOf(PaymentDraft("Cash", state.totals.grandTotal))
+        } else {
+            state.payments
+        }
+
+        viewModelScope.launch {
+            runCatching {
+                val saleId = container.salesRepository.saveSale(
+                    lines = state.cartLines,
+                    payments = effectivePayments,
+                    employeeId = employeeId,
+                    customerId = state.selectedCustomer?.customer?.personId,
+                    customerTaxable = state.selectedCustomer?.customer?.taxable != 0,
+                    locationId = locationIdFlow.value,
+                    saleStatus = SaleStatus.COMPLETED,
+                    saleType = state.saleType,
+                    comment = state.comment,
+                    replacingSuspendedSaleId = state.suspendedSaleId
+                )
+                container.salesRepository.buildReceiptData(saleId)
+            }.fold(
+                onSuccess = { receipt ->
+                    _uiState.update {
+                        PosUiState(
+                            searchQuery = it.searchQuery,
+                            lastReceipt = receipt,
+                            message = "Transaksi berhasil disimpan"
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(message = err.message ?: "Gagal menyimpan transaksi") }
+                }
+            )
+        }
+    }
+
+    fun suspendSale(employeeId: Long) {
+        val state = _uiState.value
+        if (state.cartLines.isEmpty()) {
+            _uiState.update { it.copy(message = "Keranjang masih kosong") }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                container.salesRepository.saveSale(
+                    lines = state.cartLines,
+                    payments = state.payments,
+                    employeeId = employeeId,
+                    customerId = state.selectedCustomer?.customer?.personId,
+                    customerTaxable = state.selectedCustomer?.customer?.taxable != 0,
+                    locationId = locationIdFlow.value,
+                    saleStatus = SaleStatus.SUSPENDED,
+                    saleType = state.saleType,
+                    comment = state.comment,
+                    replacingSuspendedSaleId = state.suspendedSaleId
+                )
+            }.fold(
+                onSuccess = {
+                    _uiState.update {
+                        PosUiState(
+                            searchQuery = it.searchQuery,
+                            message = "Transaksi ditahan (Suspended)"
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(message = err.message ?: "Gagal menahan transaksi") }
+                }
+            )
+        }
+    }
+
+    fun resumeSuspendedSale(saleId: Long) {
+        viewModelScope.launch {
+            val detail = container.salesRepository.loadSuspendedSale(saleId) ?: return@launch
+            val restoredLines = detail.items.map { item ->
+                val taxes = container.catalogRepository.getTaxesForItem(item.itemId)
+                    .map { TaxRateInput(it.name, it.percent) }
+                CartLineDraft(
+                    itemId = item.itemId,
+                    itemName = item.itemName,
+                    quantity = kotlin.math.abs(item.quantityPurchased),
+                    unitPrice = item.itemUnitPrice,
+                    costPrice = item.itemCostPrice,
+                    discount = item.discount,
+                    discountType = DiscountType.fromCode(item.discountType),
+                    taxes = taxes
+                )
+            }
+            val customer = detail.sale.customerId?.let { id ->
+                customers.value.firstOrNull { it.customer.personId == id }
+            }
+            _uiState.update {
+                it.copy(
+                    saleType = SaleType.fromCode(detail.sale.saleType),
+                    selectedCustomer = customer,
+                    cartLines = restoredLines,
+                    payments = detail.payments.map { p -> PaymentDraft(p.paymentType, p.paymentAmount) },
+                    comment = detail.sale.comment,
+                    suspendedSaleId = detail.sale.saleId,
+                    message = "Transaksi tertahan dimuat kembali"
+                )
+            }
+            recalculate()
+        }
+    }
+
+    fun openReceipt(saleId: Long) {
+        viewModelScope.launch {
+            val receipt = container.salesRepository.buildReceiptData(saleId)
+            _uiState.update { it.copy(lastReceipt = receipt) }
+        }
+    }
+
+    fun dismissReceipt() {
+        _uiState.update { it.copy(lastReceipt = null) }
+    }
+
+    fun consumeMessage() {
+        _uiState.update { it.copy(message = null) }
+    }
+
+    private fun recalculate() {
+        val state = _uiState.value
+        val isReturn = state.saleType == SaleType.RETURN
+        val customerTaxable = state.selectedCustomer?.customer?.taxable != 0
+        val calcLines = state.cartLines.map { line ->
+            LineCalculationInput(
+                itemId = line.itemId,
+                name = line.itemName,
+                quantity = if (isReturn) -kotlin.math.abs(line.quantity) else kotlin.math.abs(line.quantity),
+                unitPrice = line.unitPrice,
+                costPrice = line.costPrice,
+                discount = line.discount,
+                discountType = line.discountType,
+                taxes = line.taxes,
+                customerTaxable = customerTaxable
+            )
+        }
+        val totals = TaxAndDiscountCalculator.calculateCart(
+            lines = calcLines,
+            payments = state.payments.map { it.amount },
+            taxIncluded = taxIncluded
+        )
+        _uiState.update { it.copy(totals = totals) }
+    }
+
+    companion object {
+        fun factory(container: AppContainer, locationIdFlow: StateFlow<Long>): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    PosViewModel(container, locationIdFlow) as T
+            }
+    }
+}

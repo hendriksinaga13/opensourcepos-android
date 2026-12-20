@@ -1,0 +1,686 @@
+package org.opensourcepos.android.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PauseCircleOutline
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import org.opensourcepos.android.data.repository.CartLineDraft
+import org.opensourcepos.android.data.repository.StoreConfig
+import org.opensourcepos.android.domain.calculator.ReceiptData
+import org.opensourcepos.android.domain.calculator.ReceiptFormatter
+import org.opensourcepos.android.domain.model.DiscountType
+import org.opensourcepos.android.domain.model.PaymentType
+import org.opensourcepos.android.domain.model.SaleType
+import org.opensourcepos.android.ui.components.BarcodeScannerDialog
+import org.opensourcepos.android.ui.components.EmptyStateView
+import org.opensourcepos.android.ui.components.OsposTopBar
+import org.opensourcepos.android.ui.components.ReceiptPrintHelper
+import org.opensourcepos.android.ui.components.formatDateTime
+import org.opensourcepos.android.ui.viewmodel.PosViewModel
+
+@Composable
+fun PosRegisterScreen(
+    employeeId: Long,
+    config: StoreConfig,
+    viewModel: PosViewModel,
+    onBack: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val items by viewModel.itemsWithStock.collectAsState()
+    val customers by viewModel.customers.collectAsState()
+    val suspendedSales by viewModel.suspendedSales.collectAsState()
+    val recentSales by viewModel.recentSales.collectAsState()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showScanner by remember { mutableStateOf(false) }
+    var showCustomerPicker by remember { mutableStateOf(false) }
+    var showSuspendedDialog by remember { mutableStateOf(false) }
+    var showHistoryDialog by remember { mutableStateOf(false) }
+    var showCheckoutDialog by remember { mutableStateOf(false) }
+    var editingLine by remember { mutableStateOf<CartLineDraft?>(null) }
+
+    LaunchedEffect(uiState.message) {
+        uiState.message?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.consumeMessage()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            OsposTopBar(
+                title = "Kasir / Register",
+                subtitle = uiState.selectedCustomer?.person?.fullName ?: "Pelanggan Umum",
+                onBack = onBack,
+                actions = {
+                    IconButton(onClick = { showCustomerPicker = true }) {
+                        Icon(Icons.Default.Person, contentDescription = "Pilih Pelanggan")
+                    }
+                    IconButton(onClick = { showSuspendedDialog = true }) {
+                        Icon(Icons.Default.PauseCircleOutline, contentDescription = "Transaksi Tertahan")
+                    }
+                    IconButton(onClick = { showHistoryDialog = true }) {
+                        Icon(Icons.Default.History, contentDescription = "Riwayat Struk")
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Mode selector + Search + Barcode
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = uiState.saleType == SaleType.POS,
+                    onClick = { viewModel.setSaleType(SaleType.POS) },
+                    label = { Text("Penjualan") }
+                )
+                FilterChip(
+                    selected = uiState.saleType == SaleType.RETURN,
+                    onClick = { viewModel.setSaleType(SaleType.RETURN) },
+                    label = { Text("Retur") }
+                )
+                Spacer(Modifier.weight(1f))
+                if (suspendedSales.isNotEmpty()) {
+                    TextButton(onClick = { showSuspendedDialog = true }) {
+                        Text("Tertahan (${suspendedSales.size})")
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = viewModel::updateSearch,
+                    label = { Text("Cari nama produk / barcode") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = { showScanner = true }) {
+                    Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Barcode")
+                }
+            }
+
+            // Quick Catalog Horizontal / Compact Picker
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(items.take(20), key = { it.item.itemId }) { entry ->
+                    Card(
+                        modifier = Modifier
+                            .width(156.dp)
+                            .clickable {
+                                viewModel.addItemToCart(
+                                    itemId = entry.item.itemId,
+                                    name = entry.item.name,
+                                    unitPrice = entry.item.unitPrice,
+                                    costPrice = entry.item.costPrice
+                                )
+                            },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = entry.item.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = ReceiptFormatter.formatMoney(entry.item.unitPrice, config.currencySymbol),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Stok: ${entry.stockQuantity.toInt()}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            // Cart Lines
+            if (uiState.cartLines.isEmpty()) {
+                EmptyStateView(
+                    icon = Icons.Default.ShoppingCart,
+                    message = "Pilih produk di atas atau scan barcode untuk memulai transaksi",
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(uiState.cartLines, key = { it.itemId }) { line ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { editingLine = line },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(line.itemName, fontWeight = FontWeight.SemiBold)
+                                    val discLabel = if (line.discount > 0) {
+                                        " | Diskon: ${line.discount}${line.discountType.symbol}"
+                                    } else ""
+                                    Text(
+                                        text = "${ReceiptFormatter.formatMoney(line.unitPrice, config.currencySymbol)}$discLabel",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = { viewModel.updateLineQuantity(line.itemId, line.quantity - 1) }) {
+                                    Icon(Icons.Default.Remove, contentDescription = "Kurangi")
+                                }
+                                Text(
+                                    text = "${line.quantity.toInt()}",
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                                IconButton(onClick = { viewModel.updateLineQuantity(line.itemId, line.quantity + 1) }) {
+                                    Icon(Icons.Default.Add, contentDescription = "Tambah")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Summary & Action Bar
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Subtotal", style = MaterialTheme.typography.bodySmall)
+                        Text(ReceiptFormatter.formatMoney(uiState.totals.subtotal, config.currencySymbol))
+                    }
+                    if (uiState.totals.totalDiscount != 0.0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Diskon", style = MaterialTheme.typography.bodySmall)
+                            Text("-${ReceiptFormatter.formatMoney(kotlin.math.abs(uiState.totals.totalDiscount), config.currencySymbol)}")
+                        }
+                    }
+                    if (uiState.totals.totalTax != 0.0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Pajak", style = MaterialTheme.typography.bodySmall)
+                            Text(ReceiptFormatter.formatMoney(uiState.totals.totalTax, config.currencySymbol))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("TOTAL", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            ReceiptFormatter.formatMoney(uiState.totals.grandTotal, config.currencySymbol),
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel.suspendSale(employeeId) },
+                            enabled = uiState.cartLines.isNotEmpty(),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Tahan")
+                        }
+                        Button(
+                            onClick = { showCheckoutDialog = true },
+                            enabled = uiState.cartLines.isNotEmpty(),
+                            modifier = Modifier.weight(2f)
+                        ) {
+                            Text("Bayar / Selesai")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showScanner) {
+        BarcodeScannerDialog(
+            onBarcodeDetected = { barcode ->
+                showScanner = false
+                viewModel.addItemByBarcode(barcode)
+            },
+            onDismiss = { showScanner = false }
+        )
+    }
+
+    if (showCustomerPicker) {
+        AlertDialog(
+            onDismissRequest = { showCustomerPicker = false },
+            title = { Text("Pilih Pelanggan") },
+            text = {
+                LazyColumn(modifier = Modifier.height(280.dp)) {
+                    item {
+                        TextButton(
+                            onClick = {
+                                viewModel.selectCustomer(null)
+                                showCustomerPicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Pelanggan Umum (Tanpa Akun)")
+                        }
+                    }
+                    items(customers, key = { it.customer.personId }) { cust ->
+                        TextButton(
+                            onClick = {
+                                viewModel.selectCustomer(cust)
+                                showCustomerPicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("${cust.person.fullName} (Disc ${cust.customer.discountPercent.toInt()}%)")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCustomerPicker = false }) { Text("Tutup") }
+            }
+        )
+    }
+
+    editingLine?.let { line ->
+        EditCartLineDialog(
+            line = line,
+            onDismiss = { editingLine = null },
+            onSave = { price, discount, type ->
+                viewModel.updateLinePricing(line.itemId, price, discount, type)
+                editingLine = null
+            }
+        )
+    }
+
+    if (showCheckoutDialog) {
+        CheckoutPaymentDialog(
+            config = config,
+            uiState = uiState,
+            onAddPayment = viewModel::addPayment,
+            onRemovePayment = viewModel::removePaymentAt,
+            onUpdateComment = viewModel::updateComment,
+            onComplete = {
+                showCheckoutDialog = false
+                viewModel.completeSale(employeeId)
+            },
+            onDismiss = { showCheckoutDialog = false }
+        )
+    }
+
+    if (showSuspendedDialog) {
+        AlertDialog(
+            onDismissRequest = { showSuspendedDialog = false },
+            title = { Text("Transaksi Tertahan") },
+            text = {
+                if (suspendedSales.isEmpty()) {
+                    Text("Tidak ada transaksi tertahan.")
+                } else {
+                    LazyColumn(modifier = Modifier.height(260.dp)) {
+                        items(suspendedSales, key = { it.saleId }) { sale ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.resumeSuspendedSale(sale.saleId)
+                                        showSuspendedDialog = false
+                                    }
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("ID #${sale.saleId}", fontWeight = FontWeight.SemiBold)
+                                    Text(formatDateTime(sale.saleTime), style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text(
+                                    ReceiptFormatter.formatMoney(sale.grandTotal, config.currencySymbol),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSuspendedDialog = false }) { Text("Tutup") }
+            }
+        )
+    }
+
+    if (showHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showHistoryDialog = false },
+            title = { Text("Riwayat Penjualan") },
+            text = {
+                if (recentSales.isEmpty()) {
+                    Text("Belum ada transaksi.")
+                } else {
+                    LazyColumn(modifier = Modifier.height(300.dp)) {
+                        items(recentSales, key = { it.saleId }) { sale ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showHistoryDialog = false
+                                        viewModel.openReceipt(sale.saleId)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text(sale.invoiceNumber ?: "POS-${sale.saleId}", fontWeight = FontWeight.SemiBold)
+                                    Text(formatDateTime(sale.saleTime), style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text(
+                                    ReceiptFormatter.formatMoney(sale.grandTotal, config.currencySymbol),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHistoryDialog = false }) { Text("Tutup") }
+            }
+        )
+    }
+
+    uiState.lastReceipt?.let { receipt ->
+        ReceiptPreviewDialog(
+            receipt = receipt,
+            onDismiss = viewModel::dismissReceipt
+        )
+    }
+}
+
+@Composable
+private fun EditCartLineDialog(
+    line: CartLineDraft,
+    onDismiss: () -> Unit,
+    onSave: (Double, Double, DiscountType) -> Unit
+) {
+    var priceText by remember { mutableStateOf(line.unitPrice.toString()) }
+    var discountText by remember { mutableStateOf(line.discount.toString()) }
+    var discountType by remember { mutableStateOf(line.discountType) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ubah Harga & Diskon: ${line.itemName}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = priceText,
+                    onValueChange = { priceText = it },
+                    label = { Text("Harga Satuan") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = discountText,
+                    onValueChange = { discountText = it },
+                    label = { Text("Diskon") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = discountType == DiscountType.PERCENT,
+                        onClick = { discountType = DiscountType.PERCENT },
+                        label = { Text("Persen (%)") }
+                    )
+                    FilterChip(
+                        selected = discountType == DiscountType.FIXED,
+                        onClick = { discountType = DiscountType.FIXED },
+                        label = { Text("Nominal") }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                onSave(
+                    priceText.toDoubleOrNull() ?: line.unitPrice,
+                    discountText.toDoubleOrNull() ?: 0.0,
+                    discountType
+                )
+            }) { Text("Simpan") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+}
+
+@Composable
+private fun CheckoutPaymentDialog(
+    config: StoreConfig,
+    uiState: org.opensourcepos.android.ui.viewmodel.PosUiState,
+    onAddPayment: (String, Double) -> Unit,
+    onRemovePayment: (Int) -> Unit,
+    onUpdateComment: (String) -> Unit,
+    onComplete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedMethod by remember { mutableStateOf(PaymentType.CASH) }
+    var amountText by remember(uiState.totals.amountDue) {
+        mutableStateOf(
+            if (uiState.totals.amountDue > 0) uiState.totals.amountDue.toString()
+            else uiState.totals.grandTotal.toString()
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pembayaran") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Total Tagihan: ${ReceiptFormatter.formatMoney(uiState.totals.grandTotal, config.currencySymbol)}",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(PaymentType.entries) { method ->
+                        FilterChip(
+                            selected = selectedMethod == method,
+                            onClick = { selectedMethod = method },
+                            label = { Text(method.label) }
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it },
+                        label = { Text("Jumlah Bayar") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(onClick = {
+                        amountText.toDoubleOrNull()?.let { onAddPayment(selectedMethod.code, it) }
+                    }) {
+                        Text("Tambah")
+                    }
+                }
+
+                if (uiState.payments.isNotEmpty()) {
+                    HorizontalDivider()
+                    uiState.payments.forEachIndexed { idx, p ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("${p.paymentType}: ${ReceiptFormatter.formatMoney(p.amount, config.currencySymbol)}")
+                            IconButton(onClick = { onRemovePayment(idx) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Hapus Pembayaran")
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+                Text("Dibayar: ${ReceiptFormatter.formatMoney(uiState.totals.totalPaid, config.currencySymbol)}")
+                if (uiState.totals.changeDue > 0) {
+                    Text(
+                        "Kembalian: ${ReceiptFormatter.formatMoney(uiState.totals.changeDue, config.currencySymbol)}",
+                        color = MaterialTheme.colorScheme.tertiary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (uiState.totals.amountDue > 0) {
+                    Text(
+                        "Sisa Tagihan: ${ReceiptFormatter.formatMoney(uiState.totals.amountDue, config.currencySymbol)}",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                OutlinedTextField(
+                    value = uiState.comment,
+                    onValueChange = onUpdateComment,
+                    label = { Text("Catatan (opsional)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onComplete) { Text("Selesaikan Transaksi") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+}
+
+@Composable
+private fun ReceiptPreviewDialog(
+    receipt: ReceiptData,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val receiptText = remember(receipt) { ReceiptFormatter.formatPlainText(receipt) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Struk Transaksi") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = receiptText,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { ReceiptPrintHelper.shareReceiptText(context, receipt) }) {
+                    Icon(Icons.Default.Share, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Bagikan")
+                }
+                Button(onClick = { ReceiptPrintHelper.printReceiptHtml(context, receipt) }) {
+                    Icon(Icons.Default.Print, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Cetak")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Tutup") }
+        }
+    )
+}

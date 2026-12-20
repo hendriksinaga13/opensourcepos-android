@@ -1,0 +1,170 @@
+package org.opensourcepos.android.ui.navigation
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import org.opensourcepos.android.di.AppContainer
+import org.opensourcepos.android.ui.screens.CashupScreen
+import org.opensourcepos.android.ui.screens.ConfigScreen
+import org.opensourcepos.android.ui.screens.CustomersScreen
+import org.opensourcepos.android.ui.screens.DashboardScreen
+import org.opensourcepos.android.ui.screens.EmployeesScreen
+import org.opensourcepos.android.ui.screens.ExpensesScreen
+import org.opensourcepos.android.ui.screens.ItemsScreen
+import org.opensourcepos.android.ui.screens.LoginScreen
+import org.opensourcepos.android.ui.screens.PosRegisterScreen
+import org.opensourcepos.android.ui.screens.ReceivingsScreen
+import org.opensourcepos.android.ui.screens.ReportsScreen
+import org.opensourcepos.android.ui.screens.SuppliersScreen
+import org.opensourcepos.android.ui.viewmodel.CatalogViewModel
+import org.opensourcepos.android.ui.viewmodel.OperationsViewModel
+import org.opensourcepos.android.ui.viewmodel.PosViewModel
+import org.opensourcepos.android.ui.viewmodel.SessionViewModel
+
+object Routes {
+    const val DASHBOARD = "dashboard"
+    const val POS = "pos"
+    const val ITEMS = "items"
+    const val CUSTOMERS = "customers"
+    const val SUPPLIERS = "suppliers"
+    const val RECEIVINGS = "receivings"
+    const val EXPENSES = "expenses"
+    const val CASHUP = "cashup"
+    const val REPORTS = "reports"
+    const val EMPLOYEES = "employees"
+    const val CONFIG = "config"
+}
+
+@Composable
+fun OsposAppRoot(container: AppContainer) {
+    val sessionViewModel: SessionViewModel = viewModel(factory = SessionViewModel.factory(container))
+    val sessionState by sessionViewModel.uiState.collectAsState()
+    val storeConfig by sessionViewModel.storeConfig.collectAsState()
+    val stockLocations by sessionViewModel.stockLocations.collectAsState()
+    val activeLocationId by sessionViewModel.activeLocationId.collectAsState()
+
+    if (!sessionState.isReady) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    val currentUser = sessionState.currentUser
+    if (currentUser == null) {
+        LoginScreen(
+            uiState = sessionState,
+            onLogin = sessionViewModel::login
+        )
+        return
+    }
+
+    val navController = rememberNavController()
+    val posViewModel: PosViewModel = viewModel(
+        factory = PosViewModel.factory(container, sessionViewModel.activeLocationId)
+    )
+    val catalogViewModel: CatalogViewModel = viewModel(
+        factory = CatalogViewModel.factory(container, sessionViewModel.activeLocationId)
+    )
+    val operationsViewModel: OperationsViewModel = viewModel(
+        factory = OperationsViewModel.factory(container, sessionViewModel.activeLocationId)
+    )
+
+    NavHost(navController = navController, startDestination = Routes.DASHBOARD) {
+        composable(Routes.DASHBOARD) {
+            DashboardScreen(
+                user = currentUser,
+                config = storeConfig,
+                operationsViewModel = operationsViewModel,
+                onNavigate = { route -> navController.navigate(route) },
+                onLogout = sessionViewModel::logout
+            )
+        }
+        composable(Routes.POS) {
+            PosRegisterScreen(
+                employeeId = currentUser.personId,
+                config = storeConfig,
+                viewModel = posViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.ITEMS) {
+            ItemsScreen(
+                employeeId = currentUser.personId,
+                config = storeConfig,
+                viewModel = catalogViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.CUSTOMERS) {
+            CustomersScreen(
+                viewModel = catalogViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.SUPPLIERS) {
+            SuppliersScreen(
+                viewModel = catalogViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.RECEIVINGS) {
+            ReceivingsScreen(
+                employeeId = currentUser.personId,
+                config = storeConfig,
+                catalogViewModel = catalogViewModel,
+                operationsViewModel = operationsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.EXPENSES) {
+            ExpensesScreen(
+                employeeId = currentUser.personId,
+                config = storeConfig,
+                viewModel = operationsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.CASHUP) {
+            CashupScreen(
+                employeeId = currentUser.personId,
+                config = storeConfig,
+                viewModel = operationsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.REPORTS) {
+            ReportsScreen(
+                config = storeConfig,
+                viewModel = operationsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.EMPLOYEES) {
+            EmployeesScreen(
+                currentEmployeeId = currentUser.personId,
+                viewModel = operationsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.CONFIG) {
+            ConfigScreen(
+                config = storeConfig,
+                locations = stockLocations,
+                activeLocationId = activeLocationId,
+                viewModel = operationsViewModel,
+                onSelectLocation = sessionViewModel::selectLocation,
+                onBack = { navController.popBackStack() }
+            )
+        }
+    }
+}
