@@ -71,7 +71,10 @@ interface ItemKitDao {
                i.reorder_level AS i_reorder_level,
                i.receiving_quantity AS i_receiving_quantity,
                i.deleted AS i_deleted,
-               i.tax_category_id AS i_tax_category_id
+               i.tax_category_id AS i_tax_category_id,
+               i.kitchen_station AS i_kitchen_station,
+               i.item_kind AS i_item_kind,
+               i.unit_of_measure AS i_unit_of_measure
         FROM ospos_item_kit_items ki
         INNER JOIN ospos_items i ON ki.item_id = i.item_id
         WHERE ki.item_kit_id = :kitId

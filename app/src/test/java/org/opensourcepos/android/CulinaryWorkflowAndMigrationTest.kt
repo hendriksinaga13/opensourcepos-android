@@ -206,7 +206,7 @@ class CulinaryWorkflowAndMigrationTest {
         assertEquals(4.96, beansQty, 0.001)
         assertEquals(9.60, milkQty, 0.001)
 
-        val beansLogs = db.catalogDao().observeInventoryForItem(coffeeBeansId).first()
+        val beansLogs = db.catalogDao().observeInventoryLogsForItem(coffeeBeansId).first()
         assertTrue(beansLogs.any { it.transComment.contains("Pemakaian Resep") && it.transInventory == -0.04 })
     }
 

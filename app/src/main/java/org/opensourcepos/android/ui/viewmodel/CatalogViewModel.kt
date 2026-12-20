@@ -39,6 +39,8 @@ class CatalogViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val itemsWithStock: StateFlow<List<ItemWithStock>> get() = items
+
     val allTaxes: StateFlow<List<ItemTaxEntity>> =
         container.catalogRepository.observeAllItemTaxes()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
