@@ -2,9 +2,8 @@
 
 ## Goal Description
 
-Membangun aplikasi **OpenSourcePOS Android** (`opensourcepos-android`) dari awal menggunakan **Kotlin**, **Jetpack Compose (Material 3)**, dan **Room SQLite (Offline-First)** di direktori terpisah `/home/antigravity/opensourcepos-android`.
-
-Aplikasi ini mengadaptasi skema database, enum bisnis, dan alur kerja inti dari [opensourcepos](file:///home/antigravity/opensourcepos) (v3.4 / CodeIgniter 4) secara mandiri di perangkat Android tanpa membutuhkan server PHP.
+Membangun aplikasi **OpenSourcePOS Android** (`opensourcepos-android`) dari awal menggunakan **Kotlin**, **Jetpack Compose (Material 3)**, dan **Room SQLite (Offline-First)** di direktori terpisah 
+Aplikasi ini mengadaptasi skema database, enum bisnis, dan alur kerja inti dari [opensourcepos]secara mandiri di perangkat Android tanpa membutuhkan server PHP.
 
 **Cakupan Fase 1 (MVP Inti):**
 1. **Autentikasi & RBAC**: Login karyawan (`admin` / `pointofsale` sebagai default awal seperti demo OSPOS), manajemen karyawan, dan kontrol hak akses per modul (`ospos_people`, `ospos_employees`, `ospos_permissions`, `ospos_grants`).
@@ -26,7 +25,7 @@ Aplikasi ini mengadaptasi skema database, enum bisnis, dan alur kerja inti dari 
 
 > [!IMPORTANT]
 > Mohon tinjau beberapa keputusan teknis berikut sebelum implementasi dimulai:
-> 1. **Package & Lokasi Proyek**: Proyek baru dibuat di `/home/antigravity/opensourcepos-android` dengan package `org.opensourcepos.android` dan `applicationId = "org.opensourcepos.android"`.
+> 1. **Package & Lokasi Proyek**: Proyek baru dibuat didengan package `org.opensourcepos.android` dan `applicationId = "org.opensourcepos.android"`.
 > 2. **Dependency Injection**: Menggunakan *Manual DI Container* (`AppContainer`) alih-alih Hilt agar waktu kompilasi cepat, bebas konflik KAPT/KSP, dan mudah diuji dengan unit test.
 > 3. **Konfigurasi Build**: `compileSdk = 35`, `targetSdk = 35`, `minSdk = 24`, Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21, KSP 2.0.21-1.0.28, Room 2.6.1, Compose BOM `2024.10.01` (selaras dengan Android SDK 35 & OpenJDK 21 yang sudah terpasang di VM ini).
 > 4. **Mata Uang & Akun Default**: Default mata uang diatur ke `Rp` (IDR, dapat diubah di menu Konfigurasi Toko) dan akun awal `admin` / `pointofsale` (sesuai standar OSPOS, password di-hash dengan PBKDF2-HMAC-SHA256 + salt).
@@ -88,7 +87,7 @@ erDiagram
 
 ## Proposed Changes
 
-Seluruh file berikut adalah file baru (`[NEW]`) di dalam `/home/antigravity/opensourcepos-android`.
+Seluruh file berikut adalah file baru (`[NEW]`) di dalam folder 
 
 ---
 
@@ -107,7 +106,7 @@ Menyiapkan struktur proyek Android Gradle Kotlin DSL dengan Version Catalog dan 
 
 ### 2. Domain Layer (Constants, Calculators & Security)
 
-Mengadaptasi konstanta dari [Constants.php](file:///home/antigravity/opensourcepos/app/Config/Constants.php) serta logika perhitungan pajak, diskon, cashup, dan format struk yang murni Kotlin (mudah diuji tanpa dependensi Android).
+Mengadaptasi konstanta dari [Constants.php]serta logika perhitungan pajak, diskon, cashup, dan format struk yang murni Kotlin (mudah diuji tanpa dependensi Android).
 
 #### [NEW] `app/src/main/java/org/opensourcepos/android/domain/model/OsposEnums.kt`
 - `SaleStatus`: `COMPLETED(0)`, `SUSPENDED(1)`, `CANCELED(2)`
