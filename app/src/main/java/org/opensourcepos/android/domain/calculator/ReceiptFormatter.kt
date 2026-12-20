@@ -11,7 +11,9 @@ data class ReceiptLineItem(
     val quantity: Double,
     val unitPrice: Double,
     val discountAmount: Double,
-    val lineTotal: Double
+    val lineTotal: Double,
+    val modifiersSummary: String = "",
+    val itemNote: String = ""
 )
 
 data class ReceiptPaymentItem(
@@ -43,7 +45,10 @@ data class ReceiptData(
     val dinnerTableName: String? = null,
     val taxBreakdown: Map<String, Double> = emptyMap(),
     val rewardPointsEarned: Double = 0.0,
-    val rewardPointsBalance: Double? = null
+    val rewardPointsBalance: Double? = null,
+    val orderTypeLabel: String? = null,
+    val deliveryChannelLabel: String? = null,
+    val serviceChargeAmount: Double = 0.0
 )
 
 object ReceiptFormatter {
@@ -83,7 +88,13 @@ object ReceiptFormatter {
         sb.appendLine(row("No. Struk", data.invoiceNumber ?: "POS-${data.saleId}"))
         sb.appendLine(row("Tanggal", df.format(Date(data.saleTimeMillis))))
         sb.appendLine(row("Kasir", data.cashierName))
-        sb.appendLine(row("Tipe", data.saleTypeLabel))
+        val orderInfo = buildString {
+            append(data.orderTypeLabel ?: data.saleTypeLabel)
+            if (!data.deliveryChannelLabel.isNullOrBlank() && data.deliveryChannelLabel != "Langsung") {
+                append(" (${data.deliveryChannelLabel})")
+            }
+        }
+        sb.appendLine(row("Pesanan", orderInfo))
         if (!data.dinnerTableName.isNullOrBlank()) {
             sb.appendLine(row("Meja", data.dinnerTableName))
         }
@@ -94,6 +105,12 @@ object ReceiptFormatter {
 
         for (item in data.items) {
             sb.appendLine(item.name.take(width))
+            if (item.modifiersSummary.isNotBlank()) {
+                sb.appendLine("  + ${item.modifiersSummary}".take(width))
+            }
+            if (item.itemNote.isNotBlank()) {
+                sb.appendLine("  * ${item.itemNote}".take(width))
+            }
             val qtyStr = if (item.quantity % 1.0 == 0.0) item.quantity.toInt().toString() else item.quantity.toString()
             val detail = "  $qtyStr x ${formatMoney(item.unitPrice, data.currencySymbol)}"
             val totalStr = formatMoney(item.lineTotal, data.currencySymbol)
@@ -107,6 +124,9 @@ object ReceiptFormatter {
         sb.appendLine(row("Subtotal", formatMoney(data.subtotal, data.currencySymbol)))
         if (data.totalDiscount != 0.0) {
             sb.appendLine(row("Total Diskon", "-${formatMoney(kotlin.math.abs(data.totalDiscount), data.currencySymbol)}"))
+        }
+        if (data.serviceChargeAmount > 0.0) {
+            sb.appendLine(row("Service Charge", formatMoney(data.serviceChargeAmount, data.currencySymbol)))
         }
         if (data.taxBreakdown.isNotEmpty()) {
             data.taxBreakdown.forEach { (taxName, taxAmt) ->

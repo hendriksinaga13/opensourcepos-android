@@ -38,7 +38,12 @@ data class StoreConfig(
     val kitchenBtAddress: String = "",
     val kitchenNetHost: String = "",
     val kitchenNetPort: Int = 9100,
-    val kitchenPaperWidthMm: Int = 58
+    val kitchenPaperWidthMm: Int = 58,
+    // Culinary F&B (v4)
+    val serviceChargeEnabled: Boolean = false,
+    val serviceChargePercent: Double = 5.0,
+    val serviceChargeDineInOnly: Boolean = true,
+    val pb1CascadeServiceCharge: Boolean = true
 )
 
 class ConfigRepository(private val db: OsposDatabase) {
@@ -80,7 +85,26 @@ class ConfigRepository(private val db: OsposDatabase) {
                 AppConfigEntity(ConfigKeys.KITCHEN_BT_ADDRESS, config.kitchenBtAddress.trim()),
                 AppConfigEntity(ConfigKeys.KITCHEN_NET_HOST, config.kitchenNetHost.trim()),
                 AppConfigEntity(ConfigKeys.KITCHEN_NET_PORT, config.kitchenNetPort.toString()),
-                AppConfigEntity(ConfigKeys.KITCHEN_PAPER_WIDTH_MM, config.kitchenPaperWidthMm.toString())
+                AppConfigEntity(ConfigKeys.KITCHEN_PAPER_WIDTH_MM, config.kitchenPaperWidthMm.toString()),
+                AppConfigEntity(ConfigKeys.SERVICE_CHARGE_ENABLED, config.serviceChargeEnabled.toString()),
+                AppConfigEntity(ConfigKeys.SERVICE_CHARGE_PERCENT, config.serviceChargePercent.toString()),
+                AppConfigEntity(ConfigKeys.SERVICE_CHARGE_DINE_IN_ONLY, config.serviceChargeDineInOnly.toString()),
+                AppConfigEntity(ConfigKeys.PB1_CASCADE_SERVICE_CHARGE, config.pb1CascadeServiceCharge.toString())
+            )
+        )
+    }
+
+    suspend fun applyIndonesianCulinaryPreset() {
+        coreDao.upsertConfig(
+            listOf(
+                AppConfigEntity(ConfigKeys.DEFAULT_TAX_NAME, "PB1"),
+                AppConfigEntity(ConfigKeys.DEFAULT_TAX_RATE, "10"),
+                AppConfigEntity(ConfigKeys.TAX_INCLUDED, "false"),
+                AppConfigEntity(ConfigKeys.SERVICE_CHARGE_ENABLED, "true"),
+                AppConfigEntity(ConfigKeys.SERVICE_CHARGE_PERCENT, "5"),
+                AppConfigEntity(ConfigKeys.SERVICE_CHARGE_DINE_IN_ONLY, "true"),
+                AppConfigEntity(ConfigKeys.PB1_CASCADE_SERVICE_CHARGE, "true"),
+                AppConfigEntity(ConfigKeys.DINNER_TABLES_ENABLED, "true")
             )
         )
     }
@@ -177,7 +201,11 @@ class ConfigRepository(private val db: OsposDatabase) {
             kitchenBtAddress = map[ConfigKeys.KITCHEN_BT_ADDRESS] ?: "",
             kitchenNetHost = map[ConfigKeys.KITCHEN_NET_HOST] ?: "",
             kitchenNetPort = map[ConfigKeys.KITCHEN_NET_PORT]?.toIntOrNull() ?: 9100,
-            kitchenPaperWidthMm = map[ConfigKeys.KITCHEN_PAPER_WIDTH_MM]?.toIntOrNull() ?: 58
+            kitchenPaperWidthMm = map[ConfigKeys.KITCHEN_PAPER_WIDTH_MM]?.toIntOrNull() ?: 58,
+            serviceChargeEnabled = map[ConfigKeys.SERVICE_CHARGE_ENABLED]?.toBooleanStrictOrNull() ?: false,
+            serviceChargePercent = map[ConfigKeys.SERVICE_CHARGE_PERCENT]?.toDoubleOrNull() ?: 5.0,
+            serviceChargeDineInOnly = map[ConfigKeys.SERVICE_CHARGE_DINE_IN_ONLY]?.toBooleanStrictOrNull() ?: true,
+            pb1CascadeServiceCharge = map[ConfigKeys.PB1_CASCADE_SERVICE_CHARGE]?.toBooleanStrictOrNull() ?: true
         )
     }
 }

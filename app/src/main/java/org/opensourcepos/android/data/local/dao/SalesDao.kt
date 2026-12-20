@@ -49,6 +49,26 @@ interface SalesDao {
     @Query("UPDATE ospos_sales SET reward_points_earned = :earned WHERE sale_id = :saleId")
     suspend fun updateRewardPointsEarned(saleId: Long, earned: Double)
 
+    @Query("UPDATE ospos_sales SET dinner_table_id = :tableId WHERE sale_id = :saleId")
+    suspend fun updateSaleDinnerTable(saleId: Long, tableId: Long?)
+
+    @Query(
+        """
+        UPDATE ospos_sales
+        SET subtotal = :subtotal, total_discount = :totalDiscount, total_tax = :totalTax,
+            service_charge = :serviceCharge, grand_total = :grandTotal
+        WHERE sale_id = :saleId
+        """
+    )
+    suspend fun updateSaleTotals(
+        saleId: Long,
+        subtotal: Double,
+        totalDiscount: Double,
+        totalTax: Double,
+        serviceCharge: Double,
+        grandTotal: Double
+    )
+
     @Query("DELETE FROM ospos_sales WHERE sale_id = :saleId")
     suspend fun deleteSaleById(saleId: Long)
 }

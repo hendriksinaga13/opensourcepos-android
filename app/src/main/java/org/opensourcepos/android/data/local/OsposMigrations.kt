@@ -386,4 +386,99 @@ object OsposMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_kot_items_item_id` ON `ospos_kot_items` (`item_id`)")
         }
     }
+
+    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // 1. Extend existing tables for Culinary / F&B
+            db.execSQL("ALTER TABLE ospos_items ADD COLUMN kitchen_station TEXT NOT NULL DEFAULT 'KITCHEN'")
+            db.execSQL("ALTER TABLE ospos_items ADD COLUMN item_kind INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE ospos_items ADD COLUMN unit_of_measure TEXT NOT NULL DEFAULT 'pcs'")
+
+            db.execSQL("ALTER TABLE ospos_sales ADD COLUMN order_type TEXT NOT NULL DEFAULT 'DINE_IN'")
+            db.execSQL("ALTER TABLE ospos_sales ADD COLUMN delivery_channel TEXT NOT NULL DEFAULT 'NONE'")
+            db.execSQL("ALTER TABLE ospos_sales ADD COLUMN service_charge REAL NOT NULL DEFAULT 0.0")
+
+            db.execSQL("ALTER TABLE ospos_sales_items ADD COLUMN modifiers_summary TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE ospos_sales_items ADD COLUMN item_note TEXT NOT NULL DEFAULT ''")
+
+            db.execSQL("ALTER TABLE ospos_kot_tickets ADD COLUMN station TEXT NOT NULL DEFAULT 'KITCHEN'")
+            db.execSQL("ALTER TABLE ospos_kot_tickets ADD COLUMN kds_status INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE ospos_kot_tickets ADD COLUMN order_type TEXT NOT NULL DEFAULT 'DINE_IN'")
+            db.execSQL("ALTER TABLE ospos_kot_tickets ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0")
+
+            db.execSQL("ALTER TABLE ospos_kot_items ADD COLUMN modifiers_summary TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE ospos_kot_items ADD COLUMN item_note TEXT NOT NULL DEFAULT ''")
+
+            // 2. Modifier Groups & Options
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_modifier_groups` (
+                    `group_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `selection_type` TEXT NOT NULL,
+                    `required` INTEGER NOT NULL,
+                    `deleted` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_modifier_options` (
+                    `option_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `group_id` INTEGER NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `price_delta` REAL NOT NULL,
+                    `sort_order` INTEGER NOT NULL,
+                    `deleted` INTEGER NOT NULL,
+                    FOREIGN KEY(`group_id`) REFERENCES `ospos_modifier_groups`(`group_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_modifier_options_group_id` ON `ospos_modifier_options` (`group_id`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_item_modifier_groups` (
+                    `item_id` INTEGER NOT NULL,
+                    `group_id` INTEGER NOT NULL,
+                    PRIMARY KEY(`item_id`, `group_id`),
+                    FOREIGN KEY(`item_id`) REFERENCES `ospos_items`(`item_id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(`group_id`) REFERENCES `ospos_modifier_groups`(`group_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_item_modifier_groups_item_id` ON `ospos_item_modifier_groups` (`item_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_item_modifier_groups_group_id` ON `ospos_item_modifier_groups` (`group_id`)")
+
+            // 3. Item Recipes (BOM)
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_item_recipes` (
+                    `menu_item_id` INTEGER NOT NULL,
+                    `ingredient_item_id` INTEGER NOT NULL,
+                    `quantity_required` REAL NOT NULL,
+                    `unit_note` TEXT NOT NULL,
+                    PRIMARY KEY(`menu_item_id`, `ingredient_item_id`),
+                    FOREIGN KEY(`menu_item_id`) REFERENCES `ospos_items`(`item_id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(`ingredient_item_id`) REFERENCES `ospos_items`(`item_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_item_recipes_menu_item_id` ON `ospos_item_recipes` (`menu_item_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_item_recipes_ingredient_item_id` ON `ospos_item_recipes` (`ingredient_item_id`)")
+
+            // 4. Delivery Channels (Ojol)
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_delivery_channels` (
+                    `channel_code` TEXT PRIMARY KEY NOT NULL,
+                    `display_name` TEXT NOT NULL,
+                    `markup_percent` REAL NOT NULL,
+                    `commission_percent` REAL NOT NULL,
+                    `enabled` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+        }
+    }
 }

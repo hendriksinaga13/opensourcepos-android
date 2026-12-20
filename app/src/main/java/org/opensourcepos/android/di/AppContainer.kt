@@ -14,18 +14,23 @@ import org.opensourcepos.android.data.repository.AuthRepository
 import org.opensourcepos.android.data.repository.BackupRestoreRepository
 import org.opensourcepos.android.data.repository.CatalogRepository
 import org.opensourcepos.android.data.repository.ConfigRepository
+import org.opensourcepos.android.data.repository.DeliveryChannelRepository
 import org.opensourcepos.android.data.repository.DinnerTableRepository
 import org.opensourcepos.android.data.repository.FinanceAndReportRepository
 import org.opensourcepos.android.data.repository.GiftcardRepository
 import org.opensourcepos.android.data.repository.ItemKitRepository
+import org.opensourcepos.android.data.repository.KdsRepository
 import org.opensourcepos.android.data.repository.KotRepository
+import org.opensourcepos.android.data.repository.ModifierRepository
 import org.opensourcepos.android.data.repository.ReceivableRepository
 import org.opensourcepos.android.data.repository.ReceivingRepository
+import org.opensourcepos.android.data.repository.RecipeRepository
 import org.opensourcepos.android.data.repository.RewardsRepository
 import org.opensourcepos.android.data.repository.SalesRepository
 import org.opensourcepos.android.data.repository.StockOpnameRepository
 import org.opensourcepos.android.data.repository.StockTransferRepository
 import org.opensourcepos.android.data.repository.SyncRepository
+import org.opensourcepos.android.data.repository.TableOperationsRepository
 import org.opensourcepos.android.data.repository.TaxRepository
 
 class AppContainer(context: Context) {
@@ -66,7 +71,13 @@ class AppContainer(context: Context) {
     val backupRestoreRepository: BackupRestoreRepository =
         BackupRestoreRepository(appContext, database, configRepository)
 
-    // SalesRepository wired with Phase 2 & Phase 3 repositories
+    // Culinary F&B Repositories (v4)
+    val modifierRepository: ModifierRepository = ModifierRepository(database)
+    val recipeRepository: RecipeRepository = RecipeRepository(database)
+    val deliveryChannelRepository: DeliveryChannelRepository = DeliveryChannelRepository(database)
+    val kdsRepository: KdsRepository = KdsRepository(database)
+
+    // SalesRepository wired with Phase 2, Phase 3 & Culinary repositories
     val salesRepository: SalesRepository = SalesRepository(
         db = database,
         configRepository = configRepository,
@@ -74,6 +85,10 @@ class AppContainer(context: Context) {
         rewardsRepository = rewardsRepository,
         dinnerTableRepository = dinnerTableRepository,
         syncRepository = syncRepository,
-        receivableRepository = receivableRepository
+        receivableRepository = receivableRepository,
+        recipeRepository = recipeRepository
     )
+
+    val tableOperationsRepository: TableOperationsRepository =
+        TableOperationsRepository(database, salesRepository, dinnerTableRepository)
 }

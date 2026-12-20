@@ -25,10 +25,13 @@ import org.opensourcepos.android.ui.screens.ExpensesScreen
 import org.opensourcepos.android.ui.screens.GiftcardsScreen
 import org.opensourcepos.android.ui.screens.ItemKitsScreen
 import org.opensourcepos.android.ui.screens.ItemsScreen
+import org.opensourcepos.android.ui.screens.KdsScreen
 import org.opensourcepos.android.ui.screens.LoginScreen
+import org.opensourcepos.android.ui.screens.ModifiersScreen
 import org.opensourcepos.android.ui.screens.PosRegisterScreen
 import org.opensourcepos.android.ui.screens.ReceivablesScreen
 import org.opensourcepos.android.ui.screens.ReceivingsScreen
+import org.opensourcepos.android.ui.screens.RecipesScreen
 import org.opensourcepos.android.ui.screens.ReportsScreen
 import org.opensourcepos.android.ui.screens.StockOpnameScreen
 import org.opensourcepos.android.ui.screens.StockTransfersScreen
@@ -37,7 +40,9 @@ import org.opensourcepos.android.ui.screens.SyncScreen
 import org.opensourcepos.android.ui.screens.TaxConfigScreen
 import org.opensourcepos.android.ui.viewmodel.BackupExportViewModel
 import org.opensourcepos.android.ui.viewmodel.CatalogViewModel
+import org.opensourcepos.android.ui.viewmodel.CulinaryMenuViewModel
 import org.opensourcepos.android.ui.viewmodel.InventoryOpsViewModel
+import org.opensourcepos.android.ui.viewmodel.KdsViewModel
 import org.opensourcepos.android.ui.viewmodel.LoyaltyAndTableViewModel
 import org.opensourcepos.android.ui.viewmodel.OperationsViewModel
 import org.opensourcepos.android.ui.viewmodel.Phase2CatalogViewModel
@@ -45,6 +50,7 @@ import org.opensourcepos.android.ui.viewmodel.PosViewModel
 import org.opensourcepos.android.ui.viewmodel.ReceivablesViewModel
 import org.opensourcepos.android.ui.viewmodel.SessionViewModel
 import org.opensourcepos.android.ui.viewmodel.SyncAndPrinterViewModel
+import org.opensourcepos.android.ui.viewmodel.TableOpsViewModel
 
 object Routes {
     const val DASHBOARD = "dashboard"
@@ -55,6 +61,9 @@ object Routes {
     const val TAXES = "taxes"
     const val GIFTCARDS = "giftcards"
     const val DINNER_TABLES = "dinner_tables"
+    const val KDS = "kds"
+    const val MODIFIERS = "modifiers"
+    const val RECIPES = "recipes"
     const val CUSTOMERS = "customers"
     const val SUPPLIERS = "suppliers"
     const val RECEIVINGS = "receivings"
@@ -122,6 +131,15 @@ fun OsposAppRoot(container: AppContainer) {
     val backupExportViewModel: BackupExportViewModel = viewModel(
         factory = BackupExportViewModel.factory(container)
     )
+    val culinaryMenuViewModel: CulinaryMenuViewModel = viewModel(
+        factory = CulinaryMenuViewModel.factory(container)
+    )
+    val kdsViewModel: KdsViewModel = viewModel(
+        factory = KdsViewModel.factory(container)
+    )
+    val tableOpsViewModel: TableOpsViewModel = viewModel(
+        factory = TableOpsViewModel.factory(container)
+    )
 
     NavHost(navController = navController, startDestination = Routes.DASHBOARD) {
         composable(Routes.DASHBOARD) {
@@ -140,6 +158,7 @@ fun OsposAppRoot(container: AppContainer) {
                 config = storeConfig,
                 viewModel = posViewModel,
                 syncAndPrinterViewModel = syncAndPrinterViewModel,
+                kdsViewModel = kdsViewModel,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -183,9 +202,37 @@ fun OsposAppRoot(container: AppContainer) {
                 viewModel = loyaltyAndTableViewModel,
                 onOpenTableInPos = { tableId ->
                     val tbl = loyaltyAndTableViewModel.dinnerTables.value.firstOrNull { it.dinnerTableId == tableId }
-                    posViewModel.selectDinnerTable(tbl)
+                    val openSale = tableOpsViewModel.tablesWithOpenTabs.value
+                        .firstOrNull { it.table.dinnerTableId == tableId }?.openSale
+                    if (openSale != null) {
+                        posViewModel.resumeSuspendedSale(openSale.saleId)
+                    } else {
+                        posViewModel.selectDinnerTable(tbl)
+                    }
                     navController.navigate(Routes.POS)
                 },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.KDS) {
+            KdsScreen(
+                kdsViewModel = kdsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.MODIFIERS) {
+            ModifiersScreen(
+                config = storeConfig,
+                catalogViewModel = catalogViewModel,
+                culinaryViewModel = culinaryMenuViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.RECIPES) {
+            RecipesScreen(
+                config = storeConfig,
+                catalogViewModel = catalogViewModel,
+                culinaryViewModel = culinaryMenuViewModel,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -288,6 +335,7 @@ fun OsposAppRoot(container: AppContainer) {
                 viewModel = operationsViewModel,
                 syncAndPrinterViewModel = syncAndPrinterViewModel,
                 loyaltyAndTableViewModel = loyaltyAndTableViewModel,
+                culinaryMenuViewModel = culinaryMenuViewModel,
                 onSelectLocation = sessionViewModel::selectLocation,
                 onBack = { navController.popBackStack() }
             )

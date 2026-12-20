@@ -99,7 +99,13 @@ data class ItemEntity(
     @ColumnInfo(name = "deleted")
     val deleted: Int = 0,
     @ColumnInfo(name = "tax_category_id")
-    val taxCategoryId: Long? = null
+    val taxCategoryId: Long? = null,
+    @ColumnInfo(name = "kitchen_station")
+    val kitchenStation: String = "KITCHEN", // KITCHEN, BAR, NONE
+    @ColumnInfo(name = "item_kind")
+    val itemKind: Int = 0, // 0=MENU_ITEM, 1=INGREDIENT
+    @ColumnInfo(name = "unit_of_measure")
+    val unitOfMeasure: String = "pcs"
 )
 
 @Entity(

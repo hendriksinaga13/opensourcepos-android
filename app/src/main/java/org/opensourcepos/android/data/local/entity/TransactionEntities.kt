@@ -50,7 +50,13 @@ data class SaleEntity(
     @ColumnInfo(name = "sync_status")
     val syncStatus: Int = 0,
     @ColumnInfo(name = "remote_id")
-    val remoteId: String? = null
+    val remoteId: String? = null,
+    @ColumnInfo(name = "order_type")
+    val orderType: String = "DINE_IN",
+    @ColumnInfo(name = "delivery_channel")
+    val deliveryChannel: String = "NONE",
+    @ColumnInfo(name = "service_charge")
+    val serviceCharge: Double = 0.0
 )
 
 @Entity(
@@ -93,7 +99,11 @@ data class SaleItemEntity(
     @ColumnInfo(name = "line_total")
     val lineTotal: Double = 0.0,
     @ColumnInfo(name = "item_location")
-    val itemLocation: Long
+    val itemLocation: Long,
+    @ColumnInfo(name = "modifiers_summary")
+    val modifiersSummary: String = "",
+    @ColumnInfo(name = "item_note")
+    val itemNote: String = ""
 )
 
 @Entity(

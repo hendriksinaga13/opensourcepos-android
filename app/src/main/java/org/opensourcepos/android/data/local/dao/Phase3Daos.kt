@@ -134,4 +134,19 @@ interface KotDao {
 
     @Query("SELECT * FROM ospos_kot_tickets WHERE sale_id = :saleId ORDER BY printed_at DESC")
     suspend fun getTicketsForSale(saleId: Long): List<KotTicketEntity>
+
+    @Query("SELECT * FROM ospos_kot_tickets WHERE kds_status < 3 ORDER BY printed_at ASC")
+    fun observeActiveKdsTickets(): Flow<List<KotTicketEntity>>
+
+    @Query("SELECT * FROM ospos_kot_items ORDER BY kot_item_id ASC")
+    fun observeAllKotItems(): Flow<List<KotItemEntity>>
+
+    @Query("SELECT * FROM ospos_kot_items WHERE kot_id = :kotId ORDER BY kot_item_id ASC")
+    suspend fun getItemsForTicket(kotId: Long): List<KotItemEntity>
+
+    @Query("UPDATE ospos_kot_tickets SET kds_status = :status, updated_at = :updatedAt WHERE kot_id = :kotId")
+    suspend fun updateKdsStatus(kotId: Long, status: Int, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE ospos_kot_tickets SET sale_id = :newSaleId, dinner_table_name = :newTableName WHERE sale_id = :oldSaleId")
+    suspend fun reassignTicketsToSale(oldSaleId: Long, newSaleId: Long, newTableName: String?)
 }

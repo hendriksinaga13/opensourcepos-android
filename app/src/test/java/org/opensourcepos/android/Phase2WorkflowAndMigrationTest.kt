@@ -439,9 +439,13 @@ class Phase2WorkflowAndMigrationTest {
         rawDb.execSQL("INSERT INTO ospos_items (item_id, name, category, item_number, description, cost_price, unit_price, reorder_level, receiving_quantity, deleted) VALUES (99, 'Legacy V1 Kopi', 'Minuman', 'V1-99', 'From v1', 10000.0, 20000.0, 2.0, 1.0, 0)")
         rawDb.close()
 
-        // Open with Room v3 + MIGRATION_1_2 + MIGRATION_2_3 (Room validates full schema!)
+        // Open with Room v4 + MIGRATION_1_2 + MIGRATION_2_3 + MIGRATION_3_4 (Room validates full schema!)
         val migratedDb = Room.databaseBuilder(context, OsposDatabase::class.java, dbName)
-            .addMigrations(OsposMigrations.MIGRATION_1_2, OsposMigrations.MIGRATION_2_3)
+            .addMigrations(
+                OsposMigrations.MIGRATION_1_2,
+                OsposMigrations.MIGRATION_2_3,
+                OsposMigrations.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -455,6 +459,12 @@ class Phase2WorkflowAndMigrationTest {
                 org.opensourcepos.android.data.local.entity.DinnerTableEntity(name = "Meja Migrasi")
             )
             assertTrue(tableId > 0L)
+
+            // Verify Phase 4 Culinary tables are writable after v3 -> v4 migration
+            val modGroupId = migratedDb.modifierDao().insertGroup(
+                org.opensourcepos.android.data.local.entity.ModifierGroupEntity(name = "Migrasi Pedas")
+            )
+            assertTrue(modGroupId > 0L)
         } finally {
             migratedDb.close()
             context.deleteDatabase(dbName)
