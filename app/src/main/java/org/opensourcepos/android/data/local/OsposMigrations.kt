@@ -555,4 +555,11 @@ object OsposMigrations {
             db.execSQL("ALTER TABLE ospos_dinner_tables ADD COLUMN pos_y REAL NOT NULL DEFAULT 0.05")
         }
     }
+
+    val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE ospos_items ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE ospos_items ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+        }
+    }
 }

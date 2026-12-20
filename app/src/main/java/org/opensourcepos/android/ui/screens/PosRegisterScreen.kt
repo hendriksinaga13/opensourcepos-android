@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -20,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.Person
@@ -28,6 +30,8 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -53,6 +57,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import org.opensourcepos.android.ui.components.ProductReorderDialog
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +91,7 @@ fun PosRegisterScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val items by viewModel.itemsWithStock.collectAsState()
+    val categories by viewModel.categories.collectAsState()
     val itemKits by viewModel.itemKits.collectAsState()
     val customers by viewModel.customers.collectAsState()
     val dinnerTables by viewModel.dinnerTables.collectAsState()
@@ -98,6 +106,8 @@ fun PosRegisterScreen(
     var showCustomerPicker by remember { mutableStateOf(false) }
     var showTablePicker by remember { mutableStateOf(false) }
     var showKitsTab by remember { mutableStateOf(false) }
+    var selectedCatalogFilter by remember { mutableStateOf("ALL") } // ALL, FAVORITES, or category name
+    var showReorderDialog by remember { mutableStateOf(false) }
     var showSuspendedDialog by remember { mutableStateOf(false) }
     var showHistoryDialog by remember { mutableStateOf(false) }
     var showCheckoutDialog by remember { mutableStateOf(false) }
@@ -265,6 +275,68 @@ fun PosRegisterScreen(
                 }
             }
 
+            // Filter Cepat: Favorit, Semua, Kategori + Tombol Atur Posisi (Drag & Drop)
+            if (!showKitsTab) {
+                val favCount = items.count { it.item.isFavorite == 1 }
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item {
+                        FilterChip(
+                            selected = selectedCatalogFilter == "FAVORITES",
+                            onClick = { selectedCatalogFilter = "FAVORITES" },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Star,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = Color(0xFFFFA000)
+                                )
+                            },
+                            label = { Text("Favorit ($favCount)") }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedCatalogFilter == "ALL",
+                            onClick = { selectedCatalogFilter = "ALL" },
+                            label = { Text("Semua") }
+                        )
+                    }
+                    items(categories) { cat ->
+                        FilterChip(
+                            selected = selectedCatalogFilter == cat,
+                            onClick = { selectedCatalogFilter = cat },
+                            label = { Text(cat) }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = false,
+                            onClick = { showReorderDialog = true },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.DragIndicator,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Atur Posisi") }
+                        )
+                    }
+                }
+            }
+
+            val displayedItems = remember(items, selectedCatalogFilter) {
+                when (selectedCatalogFilter) {
+                    "FAVORITES" -> items.filter { it.item.isFavorite == 1 }
+                    "ALL" -> items
+                    else -> items.filter { it.item.category.equals(selectedCatalogFilter, ignoreCase = true) }
+                }
+            }
+
             // Quick Catalog Horizontal / Compact Picker (Items or Item Kits)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -299,10 +371,11 @@ fun PosRegisterScreen(
                         }
                     }
                 } else {
-                    items(items.take(20), key = { it.item.itemId }) { entry ->
+                    items(displayedItems.take(30), key = { it.item.itemId }) { entry ->
+                        val isFav = entry.item.isFavorite == 1
                         Card(
                             modifier = Modifier
-                                .width(156.dp)
+                                .width(160.dp)
                                 .clickable {
                                     viewModel.addItemToCart(
                                         itemId = entry.item.itemId,
@@ -312,29 +385,61 @@ fun PosRegisterScreen(
                                         taxCategoryId = entry.item.taxCategoryId
                                     )
                                 },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isFav) Color(0xFFFFF8E1) else MaterialTheme.colorScheme.surfaceVariant
+                            )
                         ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text(
-                                text = entry.item.name,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = ReceiptFormatter.formatMoney(entry.item.unitPrice, config.currencySymbol),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Stok: ${entry.stockQuantity.toInt()}",
-                                style = MaterialTheme.typography.labelSmall
-                            )
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = entry.item.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = { viewModel.toggleFavorite(entry.item.itemId, isFav) },
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
+                                            contentDescription = if (isFav) "Hapus Favorit" else "Favoritkan",
+                                            tint = if (isFav) Color(0xFFFFA000) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = ReceiptFormatter.formatMoney(entry.item.unitPrice, config.currencySymbol),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Stok: ${entry.stockQuantity.toInt()}",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
                             }
                         }
                     }
                 }
+            }
+
+            if (showReorderDialog) {
+                ProductReorderDialog(
+                    items = displayedItems.ifEmpty { items },
+                    currencySymbol = config.currencySymbol,
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onSaveOrder = viewModel::saveProductOrder,
+                    onResetOrder = viewModel::resetProductOrder,
+                    onDismiss = { showReorderDialog = false }
+                )
             }
 
             HorizontalDivider()

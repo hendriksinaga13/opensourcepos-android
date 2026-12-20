@@ -56,7 +56,7 @@ interface CatalogDao {
         LEFT JOIN ospos_item_quantities q
             ON i.item_id = q.item_id AND q.location_id = :locationId
         WHERE i.deleted = 0
-        ORDER BY i.name ASC
+        ORDER BY i.is_favorite DESC, i.sort_order ASC, i.name ASC
         """
     )
     fun observeItemsWithStock(locationId: Long): Flow<List<ItemWithStock>>
@@ -71,10 +71,19 @@ interface CatalogDao {
           AND (i.name LIKE '%' || :query || '%'
                OR i.category LIKE '%' || :query || '%'
                OR COALESCE(i.item_number, '') LIKE '%' || :query || '%')
-        ORDER BY i.name ASC
+        ORDER BY i.is_favorite DESC, i.sort_order ASC, i.name ASC
         """
     )
     fun searchItemsWithStock(locationId: Long, query: String): Flow<List<ItemWithStock>>
+
+    @Query("UPDATE ospos_items SET is_favorite = :isFavorite WHERE item_id = :itemId")
+    suspend fun updateFavorite(itemId: Long, isFavorite: Int)
+
+    @Query("UPDATE ospos_items SET sort_order = :sortOrder WHERE item_id = :itemId")
+    suspend fun updateSortOrder(itemId: Long, sortOrder: Int)
+
+    @Query("UPDATE ospos_items SET sort_order = 0")
+    suspend fun resetAllSortOrders()
 
     @Query("SELECT DISTINCT category FROM ospos_items WHERE deleted = 0 ORDER BY category ASC")
     fun observeCategories(): Flow<List<String>>

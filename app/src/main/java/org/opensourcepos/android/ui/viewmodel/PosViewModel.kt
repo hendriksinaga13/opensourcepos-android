@@ -69,6 +69,10 @@ class PosViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val categories: StateFlow<List<String>> =
+        container.catalogRepository.observeCategories()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val itemKits: StateFlow<List<ItemKitEntity>> =
         container.itemKitRepository.observeKits()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -119,6 +123,36 @@ class PosViewModel(
     fun updateSearch(query: String) {
         searchQueryFlow.value = query
         _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun toggleFavorite(itemId: Long, currentlyFavorite: Boolean) {
+        viewModelScope.launch {
+            container.catalogRepository.toggleFavorite(itemId, !currentlyFavorite)
+            _uiState.update {
+                it.copy(
+                    message = if (!currentlyFavorite) "Ditambahkan ke Produk Favorit" else "Dihapus dari Produk Favorit"
+                )
+            }
+        }
+    }
+
+    fun saveProductOrder(orderedItemIds: List<Long>) {
+        viewModelScope.launch {
+            runCatching { container.catalogRepository.saveProductOrder(orderedItemIds) }
+                .onSuccess {
+                    _uiState.update { it.copy(message = "Urutan posisi produk tersimpan") }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(message = err.message ?: "Gagal menyimpan urutan produk") }
+                }
+        }
+    }
+
+    fun resetProductOrder() {
+        viewModelScope.launch {
+            container.catalogRepository.resetProductOrder()
+            _uiState.update { it.copy(message = "Urutan produk dikembalikan ke abjad (A-Z)") }
+        }
     }
 
     fun setSaleType(type: SaleType) {
