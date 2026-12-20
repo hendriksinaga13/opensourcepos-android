@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -249,7 +251,33 @@ private fun ItemEditorDialog(
     var quantity by remember { mutableStateOf(existing?.stockQuantity?.toString() ?: "0") }
     var taxName by remember { mutableStateOf(defaultTaxName) }
     var taxPercent by remember { mutableStateOf(defaultTaxRate.toString()) }
+    var imagePath by remember { mutableStateOf(existing?.item?.imagePath ?: "") }
     var showScanner by remember { mutableStateOf(false) }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val galleryLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    org.opensourcepos.android.data.local.ProductImageStorage.saveFromUri(context, uri)
+                }.onSuccess { savedPath -> imagePath = savedPath }
+            }
+        }
+    }
+    val cameraLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview()
+    ) { bmp ->
+        if (bmp != null) {
+            scope.launch {
+                runCatching {
+                    org.opensourcepos.android.data.local.ProductImageStorage.saveFromBitmap(context, bmp)
+                }.onSuccess { savedPath -> imagePath = savedPath }
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -259,6 +287,35 @@ private fun ItemEditorDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    org.opensourcepos.android.ui.components.ProductThumbnailImage(
+                        imagePath = imagePath,
+                        fallbackName = name.ifBlank { "Menu" },
+                        modifier = Modifier.size(64.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { galleryLauncher.launch("image/*") },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Galeri") }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { cameraLauncher.launch(null) },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Kamera") }
+                        }
+                        if (imagePath.isNotBlank()) {
+                            TextButton(onClick = {
+                                org.opensourcepos.android.data.local.ProductImageStorage.deleteImage(imagePath)
+                                imagePath = ""
+                            }) { Text("Hapus Foto", color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Produk*") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Kategori*") }, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -321,14 +378,22 @@ private fun ItemEditorDialog(
             Button(
                 enabled = name.isNotBlank() && unitPrice.toDoubleOrNull() != null,
                 onClick = {
+                    val base = existing?.item
                     val entity = ItemEntity(
-                        itemId = existing?.item?.itemId ?: 0L,
+                        itemId = base?.itemId ?: 0L,
                         name = name.trim(),
                         category = category.trim().ifBlank { "Umum" },
                         itemNumber = barcode.trim().ifBlank { null },
                         costPrice = costPrice.toDoubleOrNull() ?: 0.0,
                         unitPrice = unitPrice.toDoubleOrNull() ?: 0.0,
-                        reorderLevel = reorderLevel.toDoubleOrNull() ?: 0.0
+                        reorderLevel = reorderLevel.toDoubleOrNull() ?: 0.0,
+                        taxCategoryId = base?.taxCategoryId,
+                        kitchenStation = base?.kitchenStation ?: "KITCHEN",
+                        itemKind = base?.itemKind ?: 0,
+                        unitOfMeasure = base?.unitOfMeasure ?: "pcs",
+                        isFavorite = base?.isFavorite ?: 0,
+                        sortOrder = base?.sortOrder ?: 0,
+                        imagePath = imagePath
                     )
                     onSave(entity, taxName, taxPercent.toDoubleOrNull() ?: 0.0, quantity.toDoubleOrNull())
                 }

@@ -52,10 +52,16 @@ import org.opensourcepos.android.data.local.dao.DeliveryChannelDao
 import org.opensourcepos.android.data.local.dao.KotDao
 import org.opensourcepos.android.data.local.dao.ModifierDao
 import org.opensourcepos.android.data.local.dao.OjolOrderDao
+import org.opensourcepos.android.data.local.dao.PromoDao
 import org.opensourcepos.android.data.local.dao.ReceivableDao
 import org.opensourcepos.android.data.local.dao.RecipeDao
+import org.opensourcepos.android.data.local.dao.ReservationDao
+import org.opensourcepos.android.data.local.dao.SecurityAuditDao
+import org.opensourcepos.android.data.local.dao.SelfOrderDao
+import org.opensourcepos.android.data.local.dao.StaffShiftDao
 import org.opensourcepos.android.data.local.dao.StockOpnameDao
 import org.opensourcepos.android.data.local.dao.StockTransferDao
+import org.opensourcepos.android.data.local.dao.WaitingListDao
 import org.opensourcepos.android.data.local.entity.DeliveryChannelConfigEntity
 import org.opensourcepos.android.data.local.entity.ItemModifierGroupEntity
 import org.opensourcepos.android.data.local.entity.ItemRecipeEntity
@@ -65,17 +71,25 @@ import org.opensourcepos.android.data.local.entity.ModifierGroupEntity
 import org.opensourcepos.android.data.local.entity.ModifierOptionEntity
 import org.opensourcepos.android.data.local.entity.OjolOrderEntity
 import org.opensourcepos.android.data.local.entity.OjolOrderItemEntity
+import org.opensourcepos.android.data.local.entity.OneTimePinEntity
+import org.opensourcepos.android.data.local.entity.PromoRuleEntity
 import org.opensourcepos.android.data.local.entity.ReceivableEntity
 import org.opensourcepos.android.data.local.entity.ReceivablePaymentEntity
+import org.opensourcepos.android.data.local.entity.SecurityAuditLogEntity
+import org.opensourcepos.android.data.local.entity.SelfOrderEntity
+import org.opensourcepos.android.data.local.entity.SelfOrderItemEntity
+import org.opensourcepos.android.data.local.entity.StaffShiftEntity
 import org.opensourcepos.android.data.local.entity.StockOpnameEntity
 import org.opensourcepos.android.data.local.entity.StockOpnameItemEntity
 import org.opensourcepos.android.data.local.entity.StockTransferEntity
 import org.opensourcepos.android.data.local.entity.StockTransferItemEntity
 import org.opensourcepos.android.data.local.entity.SyncQueueEntity
+import org.opensourcepos.android.data.local.entity.TableReservationEntity
 import org.opensourcepos.android.data.local.entity.TaxCategoryEntity
 import org.opensourcepos.android.data.local.entity.TaxCodeEntity
 import org.opensourcepos.android.data.local.entity.TaxJurisdictionEntity
 import org.opensourcepos.android.data.local.entity.TaxRateEntity
+import org.opensourcepos.android.data.local.entity.WaitingListEntity
 
 @Database(
     entities = [
@@ -133,9 +147,18 @@ import org.opensourcepos.android.data.local.entity.TaxRateEntity
         DeliveryChannelConfigEntity::class,
         // Ojol API entities (v5)
         OjolOrderEntity::class,
-        OjolOrderItemEntity::class
+        OjolOrderItemEntity::class,
+        // Enterprise Culinary v5.0 entities (v8)
+        SelfOrderEntity::class,
+        SelfOrderItemEntity::class,
+        WaitingListEntity::class,
+        TableReservationEntity::class,
+        PromoRuleEntity::class,
+        StaffShiftEntity::class,
+        OneTimePinEntity::class,
+        SecurityAuditLogEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class OsposDatabase : RoomDatabase() {
@@ -169,6 +192,14 @@ abstract class OsposDatabase : RoomDatabase() {
     // Ojol API DAOs (v5)
     abstract fun ojolOrderDao(): OjolOrderDao
 
+    // Enterprise Culinary v5.0 DAOs (v8)
+    abstract fun selfOrderDao(): SelfOrderDao
+    abstract fun waitingListDao(): WaitingListDao
+    abstract fun reservationDao(): ReservationDao
+    abstract fun promoDao(): PromoDao
+    abstract fun staffShiftDao(): StaffShiftDao
+    abstract fun securityAuditDao(): SecurityAuditDao
+
     companion object {
         @Volatile
         private var INSTANCE: OsposDatabase? = null
@@ -186,7 +217,8 @@ abstract class OsposDatabase : RoomDatabase() {
                         OsposMigrations.MIGRATION_3_4,
                         OsposMigrations.MIGRATION_4_5,
                         OsposMigrations.MIGRATION_5_6,
-                        OsposMigrations.MIGRATION_6_7
+                        OsposMigrations.MIGRATION_6_7,
+                        OsposMigrations.MIGRATION_7_8
                     )
                     .build()
                     .also { INSTANCE = it }

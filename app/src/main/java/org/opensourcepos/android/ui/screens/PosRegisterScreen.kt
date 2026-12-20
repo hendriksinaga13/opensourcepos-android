@@ -131,6 +131,9 @@ fun PosRegisterScreen(
             kdsViewModel?.consumeMessage()
         }
     }
+    LaunchedEffect(uiState.cartLines, uiState.totals, uiState.selectedTable, uiState.orderType) {
+        viewModel.syncCfdSnapshot(config.companyName, config.currencySymbol)
+    }
 
     val customerLabel = uiState.selectedCustomer?.person?.fullName ?: "Pelanggan Umum"
     val tableLabel = uiState.selectedTable?.name?.let { " • $it" } ?: ""
@@ -375,7 +378,7 @@ fun PosRegisterScreen(
                         val isFav = entry.item.isFavorite == 1
                         Card(
                             modifier = Modifier
-                                .width(160.dp)
+                                .width(164.dp)
                                 .clickable {
                                     viewModel.addItemToCart(
                                         itemId = entry.item.itemId,
@@ -385,24 +388,40 @@ fun PosRegisterScreen(
                                         taxCategoryId = entry.item.taxCategoryId
                                     )
                                 },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isFav) Color(0xFFFFF8E1) else MaterialTheme.colorScheme.surfaceVariant
-                            )
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                width = 1.dp,
+                                color = if (isFav) Color(0xFFD97706) else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = entry.item.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
+                                    org.opensourcepos.android.ui.components.ProductThumbnailImage(
+                                        imagePath = entry.item.imagePath,
+                                        fallbackName = entry.item.name,
+                                        modifier = Modifier.size(36.dp)
                                     )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.item.name,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = ReceiptFormatter.formatMoney(entry.item.unitPrice, config.currencySymbol),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                     IconButton(
                                         onClick = { viewModel.toggleFavorite(entry.item.itemId, isFav) },
                                         modifier = Modifier.size(22.dp)
@@ -410,20 +429,15 @@ fun PosRegisterScreen(
                                         Icon(
                                             imageVector = if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
                                             contentDescription = if (isFav) "Hapus Favorit" else "Favoritkan",
-                                            tint = if (isFav) Color(0xFFFFA000) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = if (isFav) Color(0xFFD97706) else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
                                 Text(
-                                    text = ReceiptFormatter.formatMoney(entry.item.unitPrice, config.currencySymbol),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
                                     text = "Stok: ${entry.stockQuantity.toInt()}",
-                                    style = MaterialTheme.typography.labelSmall
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }

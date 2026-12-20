@@ -40,7 +40,8 @@ import org.opensourcepos.android.ui.viewmodel.SessionUiState
 @Composable
 fun LoginScreen(
     uiState: SessionUiState,
-    onLogin: (String, String) -> Unit
+    onLogin: (String, String) -> Unit,
+    onOpenWaiterMode: (() -> Unit)? = null
 ) {
     var username by remember { mutableStateOf("admin") }
     var password by remember { mutableStateOf("") }
@@ -132,6 +133,15 @@ fun LoginScreen(
                             )
                         } else {
                             Text("Masuk")
+                        }
+                    }
+
+                    if (onOpenWaiterMode != null) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onOpenWaiterMode,
+                            modifier = Modifier.fillMaxWidth().height(44.dp)
+                        ) {
+                            Text("Mode Pelayan (Sambung ke Kasir LAN)")
                         }
                     }
 

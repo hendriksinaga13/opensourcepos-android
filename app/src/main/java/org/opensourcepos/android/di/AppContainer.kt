@@ -108,4 +108,44 @@ class AppContainer(context: Context) {
         salesRepository = salesRepository,
         printerRouter = printerRouter
     )
+
+    // Enterprise Culinary v5.0 (Self-Order, Waiting List, Analytics, Reservations, CFD, Promos, Shifts, Security, Waiter LAN)
+    val customerDisplayStateHolder = org.opensourcepos.android.data.hardware.CustomerDisplayStateHolder()
+    val waiterLanStateManager = org.opensourcepos.android.data.remote.WaiterLanStateManager()
+    val waiterLanApiClient: org.opensourcepos.android.data.remote.WaiterLanApiClient =
+        org.opensourcepos.android.data.remote.OkHttpWaiterLanApiClient()
+
+    val selfOrderRepository = org.opensourcepos.android.data.repository.SelfOrderRepository(
+        db = database,
+        configRepository = configRepository,
+        dinnerTableRepository = dinnerTableRepository,
+        salesRepository = salesRepository,
+        kdsRepository = kdsRepository,
+        printerRouter = printerRouter
+    )
+    val waitingListRepository = org.opensourcepos.android.data.repository.WaitingListRepository(
+        db = database,
+        dinnerTableRepository = dinnerTableRepository
+    )
+    val culinaryAnalyticsRepository = org.opensourcepos.android.data.repository.CulinaryAnalyticsRepository(database)
+    val reservationRepository = org.opensourcepos.android.data.repository.ReservationRepository(
+        db = database,
+        dinnerTableRepository = dinnerTableRepository
+    )
+    val promoRepository = org.opensourcepos.android.data.repository.PromoRepository(database)
+    val staffShiftRepository = org.opensourcepos.android.data.repository.StaffShiftRepository(database)
+    val securityRepository = org.opensourcepos.android.data.repository.SecurityRepository(database, configRepository)
+
+    val localSelfOrderHttpServer = org.opensourcepos.android.data.remote.LocalSelfOrderHttpServer(
+        db = database,
+        configRepository = configRepository,
+        authRepository = authRepository,
+        dinnerTableRepository = dinnerTableRepository,
+        salesRepository = salesRepository,
+        kdsRepository = kdsRepository,
+        selfOrderRepository = selfOrderRepository,
+        culinaryAnalyticsRepository = culinaryAnalyticsRepository,
+        customerDisplayStateHolder = customerDisplayStateHolder,
+        waiterLanStateManager = waiterLanStateManager
+    )
 }

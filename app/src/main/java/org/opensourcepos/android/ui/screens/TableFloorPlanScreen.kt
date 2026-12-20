@@ -419,15 +419,15 @@ private fun FloorPlanCanvas(
 
             val isOccupied = table.status == DinnerTableStatus.OCCUPIED.code || entry.openSale != null
             val containerColor = when {
-                isDragging -> MaterialTheme.colorScheme.primaryContainer
-                isOccupied -> Color(0xFFFFE5E5)
-                else -> Color(0xFFE6F6EC)
+                isDragging -> Color(0xFFF3F4F6)
+                isOccupied -> Color(0xFFFEF2F2)
+                else -> Color.White
             }
             val borderColor = when {
-                isDragging -> MaterialTheme.colorScheme.primary
-                isEditMode -> MaterialTheme.colorScheme.tertiary
-                isOccupied -> Color(0xFFD32F2F)
-                else -> Color(0xFF2E7D32)
+                isDragging -> Color(0xFF111827)
+                isEditMode -> Color(0xFF374151)
+                isOccupied -> Color(0xFFDC2626)
+                else -> Color(0xFF16A34A)
             }
             val composeShape = when (shapeEnum) {
                 TableShape.ROUND -> CircleShape

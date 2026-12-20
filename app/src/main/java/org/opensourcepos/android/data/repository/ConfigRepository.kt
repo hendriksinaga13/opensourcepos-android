@@ -48,7 +48,19 @@ data class StoreConfig(
     val qrisStaticPayload: String = "",
     val qrisMerchantName: String = "",
     val qrisGatewayStatusUrl: String = "",
-    val qrisGatewayToken: String = ""
+    val qrisGatewayToken: String = "",
+    // Enterprise v5.0 (Self-Order & Anti-Fraud One-Time PIN)
+    val selfOrderPort: Int = 8088,
+    val selfOrderCloudUrl: String = "",
+    val selfOrderAutoApprove: Boolean = false,
+    val securityPinEnabled: Boolean = false,
+    val securityTotpSecret: String = "",
+    val securityRequireVoid: Boolean = true,
+    val securityRequireRefund: Boolean = true,
+    val securityRequireDiscount: Boolean = true,
+    val securityMaxFreeDiscountPct: Double = 10.0,
+    val securityRequirePriceEdit: Boolean = true,
+    val securityRequireDrawer: Boolean = true
 )
 
 class ConfigRepository(private val db: OsposDatabase) {
@@ -98,7 +110,18 @@ class ConfigRepository(private val db: OsposDatabase) {
                 AppConfigEntity(ConfigKeys.QRIS_STATIC_PAYLOAD, config.qrisStaticPayload.trim()),
                 AppConfigEntity(ConfigKeys.QRIS_MERCHANT_NAME, config.qrisMerchantName.trim()),
                 AppConfigEntity(ConfigKeys.QRIS_GATEWAY_STATUS_URL, config.qrisGatewayStatusUrl.trim()),
-                AppConfigEntity(ConfigKeys.QRIS_GATEWAY_TOKEN, config.qrisGatewayToken.trim())
+                AppConfigEntity(ConfigKeys.QRIS_GATEWAY_TOKEN, config.qrisGatewayToken.trim()),
+                AppConfigEntity(ConfigKeys.SELF_ORDER_PORT, config.selfOrderPort.toString()),
+                AppConfigEntity(ConfigKeys.SELF_ORDER_CLOUD_URL, config.selfOrderCloudUrl.trim()),
+                AppConfigEntity(ConfigKeys.SELF_ORDER_AUTO_APPROVE, config.selfOrderAutoApprove.toString()),
+                AppConfigEntity(ConfigKeys.SECURITY_PIN_ENABLED, config.securityPinEnabled.toString()),
+                AppConfigEntity(ConfigKeys.SECURITY_TOTP_SECRET, config.securityTotpSecret.trim()),
+                AppConfigEntity(ConfigKeys.SECURITY_REQUIRE_VOID, config.securityRequireVoid.toString()),
+                AppConfigEntity(ConfigKeys.SECURITY_REQUIRE_REFUND, config.securityRequireRefund.toString()),
+                AppConfigEntity(ConfigKeys.SECURITY_REQUIRE_DISCOUNT, config.securityRequireDiscount.toString()),
+                AppConfigEntity(ConfigKeys.SECURITY_MAX_FREE_DISCOUNT_PCT, config.securityMaxFreeDiscountPct.toString()),
+                AppConfigEntity(ConfigKeys.SECURITY_REQUIRE_PRICE_EDIT, config.securityRequirePriceEdit.toString()),
+                AppConfigEntity(ConfigKeys.SECURITY_REQUIRE_DRAWER, config.securityRequireDrawer.toString())
             )
         )
     }
@@ -218,7 +241,18 @@ class ConfigRepository(private val db: OsposDatabase) {
             qrisStaticPayload = map[ConfigKeys.QRIS_STATIC_PAYLOAD] ?: "",
             qrisMerchantName = map[ConfigKeys.QRIS_MERCHANT_NAME] ?: "",
             qrisGatewayStatusUrl = map[ConfigKeys.QRIS_GATEWAY_STATUS_URL] ?: "",
-            qrisGatewayToken = map[ConfigKeys.QRIS_GATEWAY_TOKEN] ?: ""
+            qrisGatewayToken = map[ConfigKeys.QRIS_GATEWAY_TOKEN] ?: "",
+            selfOrderPort = map[ConfigKeys.SELF_ORDER_PORT]?.toIntOrNull() ?: 8088,
+            selfOrderCloudUrl = map[ConfigKeys.SELF_ORDER_CLOUD_URL] ?: "",
+            selfOrderAutoApprove = map[ConfigKeys.SELF_ORDER_AUTO_APPROVE]?.toBooleanStrictOrNull() ?: false,
+            securityPinEnabled = map[ConfigKeys.SECURITY_PIN_ENABLED]?.toBooleanStrictOrNull() ?: false,
+            securityTotpSecret = map[ConfigKeys.SECURITY_TOTP_SECRET] ?: "",
+            securityRequireVoid = map[ConfigKeys.SECURITY_REQUIRE_VOID]?.toBooleanStrictOrNull() ?: true,
+            securityRequireRefund = map[ConfigKeys.SECURITY_REQUIRE_REFUND]?.toBooleanStrictOrNull() ?: true,
+            securityRequireDiscount = map[ConfigKeys.SECURITY_REQUIRE_DISCOUNT]?.toBooleanStrictOrNull() ?: true,
+            securityMaxFreeDiscountPct = map[ConfigKeys.SECURITY_MAX_FREE_DISCOUNT_PCT]?.toDoubleOrNull() ?: 10.0,
+            securityRequirePriceEdit = map[ConfigKeys.SECURITY_REQUIRE_PRICE_EDIT]?.toBooleanStrictOrNull() ?: true,
+            securityRequireDrawer = map[ConfigKeys.SECURITY_REQUIRE_DRAWER]?.toBooleanStrictOrNull() ?: true
         )
     }
 }

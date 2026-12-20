@@ -67,6 +67,19 @@ object ConfigKeys {
     const val QRIS_MERCHANT_NAME = "qris_merchant_name"
     const val QRIS_GATEWAY_STATUS_URL = "qris_gateway_status_url"
     const val QRIS_GATEWAY_TOKEN = "qris_gateway_token"
+
+    // Enterprise v5.0 keys (Self-Order + One-Time PIN Security)
+    const val SELF_ORDER_PORT = "self_order_port"
+    const val SELF_ORDER_CLOUD_URL = "self_order_cloud_url"
+    const val SELF_ORDER_AUTO_APPROVE = "self_order_auto_approve"
+    const val SECURITY_PIN_ENABLED = "security_pin_enabled"
+    const val SECURITY_TOTP_SECRET = "security_totp_secret"
+    const val SECURITY_REQUIRE_VOID = "security_require_void"
+    const val SECURITY_REQUIRE_REFUND = "security_require_refund"
+    const val SECURITY_REQUIRE_DISCOUNT = "security_require_discount"
+    const val SECURITY_MAX_FREE_DISCOUNT_PCT = "security_max_free_discount_pct"
+    const val SECURITY_REQUIRE_PRICE_EDIT = "security_require_price_edit"
+    const val SECURITY_REQUIRE_DRAWER = "security_require_drawer"
 }
 
 class DatabaseSeeder(private val db: OsposDatabase) {
@@ -362,6 +375,36 @@ class DatabaseSeeder(private val db: OsposDatabase) {
                         org.opensourcepos.android.data.local.entity.DeliveryChannelConfigEntity("OWN_COURIER", "Kurir Toko", 0.0, 0.0, 1)
                     )
                 )
+            }
+
+            // Seed starter v5 promos & initial TOTP secret
+            val promoDao = db.promoDao()
+            if (promoDao.countPromos() == 0) {
+                promoDao.upsertPromo(
+                    org.opensourcepos.android.data.local.entity.PromoRuleEntity(
+                        name = "Happy Hour Sore (14:00-17:00)",
+                        promoType = "HAPPY_HOUR",
+                        discountPercent = 15.0,
+                        startHour = 14,
+                        endHour = 17,
+                        targetCategory = "Minuman",
+                        active = 0
+                    )
+                )
+                promoDao.upsertPromo(
+                    org.opensourcepos.android.data.local.entity.PromoRuleEntity(
+                        name = "Voucher Hemat Rp10.000",
+                        promoType = "VOUCHER_CODE",
+                        voucherCode = "HEMAT10",
+                        discountAmount = 10_000.0,
+                        minSpend = 50_000.0,
+                        active = 1
+                    )
+                )
+            }
+            if (coreDao.getConfigValue(ConfigKeys.SECURITY_TOTP_SECRET).isNullOrBlank()) {
+                val secret = org.opensourcepos.android.domain.calculator.OneTimePinEngine.generateBase32Secret()
+                coreDao.upsertConfig(listOf(AppConfigEntity(ConfigKeys.SECURITY_TOTP_SECRET, secret)))
             }
         }
     }

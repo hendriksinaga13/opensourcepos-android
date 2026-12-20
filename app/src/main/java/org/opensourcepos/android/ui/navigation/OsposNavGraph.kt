@@ -6,6 +6,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -65,6 +66,13 @@ object Routes {
     const val DINNER_TABLES = "dinner_tables"
     const val KDS = "kds"
     const val OJOL_ORDERS = "ojol_orders"
+    const val SELF_ORDER = "self_order"
+    const val WAITING_LIST = "waiting_list"
+    const val RESERVATIONS = "reservations"
+    const val CULINARY_ANALYTICS = "culinary_analytics"
+    const val PROMOS = "promos"
+    const val STAFF_SHIFTS = "staff_shifts"
+    const val SECURITY_AUDIT = "security_audit"
     const val MODIFIERS = "modifiers"
     const val RECIPES = "recipes"
     const val CUSTOMERS = "customers"
@@ -89,6 +97,7 @@ fun OsposAppRoot(container: AppContainer) {
     val storeConfig by sessionViewModel.storeConfig.collectAsState()
     val stockLocations by sessionViewModel.stockLocations.collectAsState()
     val activeLocationId by sessionViewModel.activeLocationId.collectAsState()
+    var inWaiterClientMode by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
     if (!sessionState.isReady) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -97,11 +106,23 @@ fun OsposAppRoot(container: AppContainer) {
         return
     }
 
+    if (inWaiterClientMode) {
+        val waiterVm: org.opensourcepos.android.ui.viewmodel.WaiterClientViewModel = viewModel(
+            factory = org.opensourcepos.android.ui.viewmodel.WaiterClientViewModel.factory(container)
+        )
+        org.opensourcepos.android.ui.screens.WaiterClientScreen(
+            viewModel = waiterVm,
+            onBack = { inWaiterClientMode = false }
+        )
+        return
+    }
+
     val currentUser = sessionState.currentUser
     if (currentUser == null) {
         LoginScreen(
             uiState = sessionState,
-            onLogin = sessionViewModel::login
+            onLogin = sessionViewModel::login,
+            onOpenWaiterMode = { inWaiterClientMode = true }
         )
         return
     }
@@ -234,6 +255,90 @@ fun OsposAppRoot(container: AppContainer) {
                 activeLocationId = activeLocationId,
                 config = storeConfig,
                 ojolViewModel = ojolViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.SELF_ORDER) {
+            val vm: org.opensourcepos.android.ui.viewmodel.SelfOrderViewModel = viewModel(
+                factory = org.opensourcepos.android.ui.viewmodel.SelfOrderViewModel.factory(container)
+            )
+            val firstMenuId = posViewModel.itemsWithStock.collectAsState().value.firstOrNull()?.item?.itemId ?: 0L
+            org.opensourcepos.android.ui.screens.SelfOrderHubScreen(
+                employeeId = currentUser.personId,
+                cashierName = currentUser.fullName,
+                activeLocationId = activeLocationId,
+                firstMenuItemId = firstMenuId,
+                config = storeConfig,
+                viewModel = vm,
+                onSaveConfig = { cfg -> operationsViewModel.saveStoreConfig(cfg) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.WAITING_LIST) {
+            val vm: org.opensourcepos.android.ui.viewmodel.WaitingListViewModel = viewModel(
+                factory = org.opensourcepos.android.ui.viewmodel.WaitingListViewModel.factory(container)
+            )
+            org.opensourcepos.android.ui.screens.WaitingListScreen(
+                config = storeConfig,
+                viewModel = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.RESERVATIONS) {
+            val vm: org.opensourcepos.android.ui.viewmodel.ReservationAndCfdViewModel = viewModel(
+                factory = org.opensourcepos.android.ui.viewmodel.ReservationAndCfdViewModel.factory(container)
+            )
+            org.opensourcepos.android.ui.screens.ReservationsAndCfdScreen(
+                config = storeConfig,
+                viewModel = vm,
+                onCheckInToPos = { res ->
+                    val tbl = loyaltyAndTableViewModel.dinnerTables.value.firstOrNull { it.dinnerTableId == res.tableId }
+                    posViewModel.applyReservationCheckIn(tbl, res)
+                    navController.navigate(Routes.POS)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.CULINARY_ANALYTICS) {
+            val vm: org.opensourcepos.android.ui.viewmodel.CulinaryAnalyticsViewModel = viewModel(
+                factory = org.opensourcepos.android.ui.viewmodel.CulinaryAnalyticsViewModel.factory(container)
+            )
+            org.opensourcepos.android.ui.screens.CulinaryAnalyticsScreen(
+                activeLocationId = activeLocationId,
+                config = storeConfig,
+                viewModel = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.PROMOS) {
+            val vm: org.opensourcepos.android.ui.viewmodel.EnterpriseOpsViewModel = viewModel(
+                factory = org.opensourcepos.android.ui.viewmodel.EnterpriseOpsViewModel.factory(container)
+            )
+            org.opensourcepos.android.ui.screens.PromosScreen(
+                config = storeConfig,
+                viewModel = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.STAFF_SHIFTS) {
+            val vm: org.opensourcepos.android.ui.viewmodel.EnterpriseOpsViewModel = viewModel(
+                factory = org.opensourcepos.android.ui.viewmodel.EnterpriseOpsViewModel.factory(container)
+            )
+            org.opensourcepos.android.ui.screens.StaffShiftsScreen(
+                employeeId = currentUser.personId,
+                employeeName = currentUser.fullName,
+                config = storeConfig,
+                viewModel = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.SECURITY_AUDIT) {
+            val vm: org.opensourcepos.android.ui.viewmodel.EnterpriseOpsViewModel = viewModel(
+                factory = org.opensourcepos.android.ui.viewmodel.EnterpriseOpsViewModel.factory(container)
+            )
+            org.opensourcepos.android.ui.screens.SecurityAuditScreen(
+                config = storeConfig,
+                viewModel = vm,
                 onBack = { navController.popBackStack() }
             )
         }
