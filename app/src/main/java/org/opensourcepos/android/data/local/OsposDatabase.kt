@@ -51,6 +51,7 @@ import org.opensourcepos.android.data.local.entity.SupplierEntity
 import org.opensourcepos.android.data.local.dao.DeliveryChannelDao
 import org.opensourcepos.android.data.local.dao.KotDao
 import org.opensourcepos.android.data.local.dao.ModifierDao
+import org.opensourcepos.android.data.local.dao.OjolOrderDao
 import org.opensourcepos.android.data.local.dao.ReceivableDao
 import org.opensourcepos.android.data.local.dao.RecipeDao
 import org.opensourcepos.android.data.local.dao.StockOpnameDao
@@ -62,6 +63,8 @@ import org.opensourcepos.android.data.local.entity.KotItemEntity
 import org.opensourcepos.android.data.local.entity.KotTicketEntity
 import org.opensourcepos.android.data.local.entity.ModifierGroupEntity
 import org.opensourcepos.android.data.local.entity.ModifierOptionEntity
+import org.opensourcepos.android.data.local.entity.OjolOrderEntity
+import org.opensourcepos.android.data.local.entity.OjolOrderItemEntity
 import org.opensourcepos.android.data.local.entity.ReceivableEntity
 import org.opensourcepos.android.data.local.entity.ReceivablePaymentEntity
 import org.opensourcepos.android.data.local.entity.StockOpnameEntity
@@ -127,9 +130,12 @@ import org.opensourcepos.android.data.local.entity.TaxRateEntity
         ModifierOptionEntity::class,
         ItemModifierGroupEntity::class,
         ItemRecipeEntity::class,
-        DeliveryChannelConfigEntity::class
+        DeliveryChannelConfigEntity::class,
+        // Ojol API entities (v5)
+        OjolOrderEntity::class,
+        OjolOrderItemEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class OsposDatabase : RoomDatabase() {
@@ -160,6 +166,9 @@ abstract class OsposDatabase : RoomDatabase() {
     abstract fun recipeDao(): RecipeDao
     abstract fun deliveryChannelDao(): DeliveryChannelDao
 
+    // Ojol API DAOs (v5)
+    abstract fun ojolOrderDao(): OjolOrderDao
+
     companion object {
         @Volatile
         private var INSTANCE: OsposDatabase? = null
@@ -174,7 +183,8 @@ abstract class OsposDatabase : RoomDatabase() {
                     .addMigrations(
                         OsposMigrations.MIGRATION_1_2,
                         OsposMigrations.MIGRATION_2_3,
-                        OsposMigrations.MIGRATION_3_4
+                        OsposMigrations.MIGRATION_3_4,
+                        OsposMigrations.MIGRATION_4_5
                     )
                     .build()
                     .also { INSTANCE = it }

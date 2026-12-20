@@ -70,6 +70,7 @@ enum class OsposPermission(val id: String, val moduleId: String, val label: Stri
     GIFTCARDS("giftcards", "giftcards", "Giftcard"),
     DINNER_TABLES("dinner_tables", "dinner_tables", "Meja & Open Tab"),
     KDS("kds", "kds", "Layar Dapur (KDS)"),
+    OJOL_ORDERS("ojol_orders", "ojol_orders", "Order Online (Ojol)"),
     MODIFIERS("modifiers", "modifiers", "Modifier & Topping"),
     RECIPES("recipes", "recipes", "Resep & Bahan Baku (BOM)"),
     CUSTOMERS("customers", "customers", "Pelanggan & Reward"),
@@ -245,5 +246,33 @@ enum class ItemKind(val code: Int, val label: String) {
 
     companion object {
         fun fromCode(code: Int): ItemKind = entries.firstOrNull { it.code == code } ?: MENU_ITEM
+    }
+}
+
+enum class OjolOrderStatus(val code: String, val label: String) {
+    NEW("NEW", "Order Baru"),
+    ACCEPTED("ACCEPTED", "Diterima / Dimasak"),
+    READY_FOR_PICKUP("READY_FOR_PICKUP", "Siap Diambil Driver"),
+    COMPLETED("COMPLETED", "Selesai"),
+    REJECTED("REJECTED", "Ditolak"),
+    CANCELED("CANCELED", "Dibatalkan");
+
+    fun isActive(): Boolean = this == NEW || this == ACCEPTED || this == READY_FOR_PICKUP
+
+    companion object {
+        fun fromCode(code: String): OjolOrderStatus =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: NEW
+    }
+}
+
+enum class OjolRejectReason(val code: String, val label: String) {
+    OUT_OF_STOCK("OUT_OF_STOCK", "Stok menu habis"),
+    STORE_BUSY("STORE_BUSY", "Dapur sedang penuh"),
+    STORE_CLOSED("STORE_CLOSED", "Toko sedang tutup"),
+    OTHER("OTHER", "Alasan lain");
+
+    companion object {
+        fun fromCode(code: String): OjolRejectReason =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: OTHER
     }
 }

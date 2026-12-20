@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory
@@ -90,6 +91,7 @@ fun DashboardScreen(
 
     val culinaryPrimary = listOf(
         ModuleTile("Kasir Kuliner", Routes.POS, Icons.Default.PointOfSale, OsposPermission.SALES, primaryCulinary = true),
+        ModuleTile("Order Ojol (API)", Routes.OJOL_ORDERS, Icons.Default.DeliveryDining, OsposPermission.OJOL_ORDERS, primaryCulinary = true),
         ModuleTile("Meja & Open Tab", Routes.DINNER_TABLES, Icons.Default.TableRestaurant, OsposPermission.DINNER_TABLES, primaryCulinary = true),
         ModuleTile("Layar Dapur (KDS)", Routes.KDS, Icons.Default.Kitchen, OsposPermission.KDS, primaryCulinary = true),
         ModuleTile("Modifier & Topping", Routes.MODIFIERS, Icons.Default.RestaurantMenu, OsposPermission.MODIFIERS, primaryCulinary = true),

@@ -28,6 +28,7 @@ import org.opensourcepos.android.ui.screens.ItemsScreen
 import org.opensourcepos.android.ui.screens.KdsScreen
 import org.opensourcepos.android.ui.screens.LoginScreen
 import org.opensourcepos.android.ui.screens.ModifiersScreen
+import org.opensourcepos.android.ui.screens.OjolOrdersScreen
 import org.opensourcepos.android.ui.screens.PosRegisterScreen
 import org.opensourcepos.android.ui.screens.ReceivablesScreen
 import org.opensourcepos.android.ui.screens.ReceivingsScreen
@@ -44,6 +45,7 @@ import org.opensourcepos.android.ui.viewmodel.CulinaryMenuViewModel
 import org.opensourcepos.android.ui.viewmodel.InventoryOpsViewModel
 import org.opensourcepos.android.ui.viewmodel.KdsViewModel
 import org.opensourcepos.android.ui.viewmodel.LoyaltyAndTableViewModel
+import org.opensourcepos.android.ui.viewmodel.OjolViewModel
 import org.opensourcepos.android.ui.viewmodel.OperationsViewModel
 import org.opensourcepos.android.ui.viewmodel.Phase2CatalogViewModel
 import org.opensourcepos.android.ui.viewmodel.PosViewModel
@@ -62,6 +64,7 @@ object Routes {
     const val GIFTCARDS = "giftcards"
     const val DINNER_TABLES = "dinner_tables"
     const val KDS = "kds"
+    const val OJOL_ORDERS = "ojol_orders"
     const val MODIFIERS = "modifiers"
     const val RECIPES = "recipes"
     const val CUSTOMERS = "customers"
@@ -140,6 +143,9 @@ fun OsposAppRoot(container: AppContainer) {
     val tableOpsViewModel: TableOpsViewModel = viewModel(
         factory = TableOpsViewModel.factory(container)
     )
+    val ojolViewModel: OjolViewModel = viewModel(
+        factory = OjolViewModel.factory(container)
+    )
 
     NavHost(navController = navController, startDestination = Routes.DASHBOARD) {
         composable(Routes.DASHBOARD) {
@@ -217,6 +223,16 @@ fun OsposAppRoot(container: AppContainer) {
         composable(Routes.KDS) {
             KdsScreen(
                 kdsViewModel = kdsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.OJOL_ORDERS) {
+            OjolOrdersScreen(
+                employeeId = currentUser.personId,
+                cashierName = currentUser.fullName,
+                activeLocationId = activeLocationId,
+                config = storeConfig,
+                ojolViewModel = ojolViewModel,
                 onBack = { navController.popBackStack() }
             )
         }
