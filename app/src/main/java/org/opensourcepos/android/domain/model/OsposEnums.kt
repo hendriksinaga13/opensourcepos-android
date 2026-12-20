@@ -276,3 +276,19 @@ enum class OjolRejectReason(val code: String, val label: String) {
             entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: OTHER
     }
 }
+
+enum class TableShape(
+    val code: String,
+    val label: String,
+    val defaultWidthRatio: Float,
+    val defaultHeightRatio: Float
+) {
+    SQUARE("SQUARE", "Kotak", 0.22f, 0.16f),
+    ROUND("ROUND", "Bulat", 0.20f, 0.16f),
+    RECTANGLE("RECTANGLE", "Panjang", 0.30f, 0.16f);
+
+    companion object {
+        fun fromCode(code: String): TableShape =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: SQUARE
+    }
+}

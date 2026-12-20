@@ -221,8 +221,8 @@ private fun ActiveOjolOrdersTab(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             EmptyStateView(
-                title = "Belum ada order Ojol masuk",
-                subtitle = "Hubungkan Bridge API di tab Pengaturan API atau klik tombol simulasi di bawah untuk mencoba alur GoFood / GrabFood / ShopeeFood."
+                icon = Icons.Default.Add,
+                message = "Belum ada order Ojol masuk. Hubungkan Bridge API di tab Pengaturan API atau klik tombol simulasi di bawah."
             )
             Spacer(modifier = Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -401,8 +401,8 @@ private fun HistoryOjolOrdersTab(
 ) {
     if (orders.isEmpty()) {
         EmptyStateView(
-            title = "Belum ada riwayat order Ojol",
-            subtitle = "Order yang sudah selesai atau ditolak akan tampil di sini."
+            icon = Icons.Default.Refresh,
+            message = "Belum ada riwayat order Ojol. Order yang sudah selesai atau ditolak akan tampil di sini."
         )
         return
     }

@@ -135,7 +135,7 @@ import org.opensourcepos.android.data.local.entity.TaxRateEntity
         OjolOrderEntity::class,
         OjolOrderItemEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class OsposDatabase : RoomDatabase() {
@@ -184,7 +184,8 @@ abstract class OsposDatabase : RoomDatabase() {
                         OsposMigrations.MIGRATION_1_2,
                         OsposMigrations.MIGRATION_2_3,
                         OsposMigrations.MIGRATION_3_4,
-                        OsposMigrations.MIGRATION_4_5
+                        OsposMigrations.MIGRATION_4_5,
+                        OsposMigrations.MIGRATION_5_6
                     )
                     .build()
                     .also { INSTANCE = it }

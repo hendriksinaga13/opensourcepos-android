@@ -545,4 +545,14 @@ object OsposMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_ojol_order_items_matched_item_id` ON `ospos_ojol_order_items` (`matched_item_id`)")
         }
     }
+
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE ospos_dinner_tables ADD COLUMN area_name TEXT NOT NULL DEFAULT 'Indoor'")
+            db.execSQL("ALTER TABLE ospos_dinner_tables ADD COLUMN shape TEXT NOT NULL DEFAULT 'SQUARE'")
+            db.execSQL("ALTER TABLE ospos_dinner_tables ADD COLUMN seats INTEGER NOT NULL DEFAULT 4")
+            db.execSQL("ALTER TABLE ospos_dinner_tables ADD COLUMN pos_x REAL NOT NULL DEFAULT 0.05")
+            db.execSQL("ALTER TABLE ospos_dinner_tables ADD COLUMN pos_y REAL NOT NULL DEFAULT 0.05")
+        }
+    }
 }

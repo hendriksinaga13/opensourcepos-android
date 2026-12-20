@@ -204,8 +204,9 @@ fun OsposAppRoot(container: AppContainer) {
             )
         }
         composable(Routes.DINNER_TABLES) {
-            DinnerTablesScreen(
-                viewModel = loyaltyAndTableViewModel,
+            org.opensourcepos.android.ui.screens.TableFloorPlanScreen(
+                config = storeConfig,
+                tableOpsViewModel = tableOpsViewModel,
                 onOpenTableInPos = { tableId ->
                     val tbl = loyaltyAndTableViewModel.dinnerTables.value.firstOrNull { it.dinnerTableId == tableId }
                     val openSale = tableOpsViewModel.tablesWithOpenTabs.value

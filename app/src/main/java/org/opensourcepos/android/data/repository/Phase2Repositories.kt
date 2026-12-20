@@ -2,6 +2,7 @@ package org.opensourcepos.android.data.repository
 
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 import org.opensourcepos.android.data.local.ConfigKeys
@@ -502,9 +503,74 @@ class DinnerTableRepository(private val db: OsposDatabase) {
 
     suspend fun getTableById(tableId: Long): DinnerTableEntity? = tableDao.getTableById(tableId)
 
-    suspend fun addTable(name: String): Long {
+    suspend fun addTable(
+        name: String,
+        areaName: String = "Indoor",
+        shape: String = "SQUARE",
+        seats: Int = 4
+    ): Long {
         require(name.isNotBlank()) { "Nama meja wajib diisi" }
-        return tableDao.insertTable(DinnerTableEntity(name = name.trim(), status = DinnerTableStatus.AVAILABLE.code))
+        val cleanArea = areaName.trim().ifBlank { "Indoor" }
+        val existingInArea = tableDao.observeTables().first()
+            .filter { it.areaName.equals(cleanArea, ignoreCase = true) }
+            .map { it.posX to it.posY }
+        val (nx, ny) = org.opensourcepos.android.domain.calculator.TableFloorLayoutCalculator
+            .nextAvailableSlot(existingInArea)
+        return tableDao.insertTable(
+            DinnerTableEntity(
+                name = name.trim(),
+                status = DinnerTableStatus.AVAILABLE.code,
+                areaName = cleanArea,
+                shape = shape.uppercase(),
+                seats = seats.coerceIn(1, 24),
+                posX = nx,
+                posY = ny
+            )
+        )
+    }
+
+    suspend fun updatePosition(tableId: Long, posX: Float, posY: Float) {
+        val sx = org.opensourcepos.android.domain.calculator.TableFloorLayoutCalculator.snapToGrid(
+            posX,
+            maxVal = org.opensourcepos.android.domain.calculator.TableFloorLayoutCalculator.MAX_POS_X
+        )
+        val sy = org.opensourcepos.android.domain.calculator.TableFloorLayoutCalculator.snapToGrid(
+            posY,
+            maxVal = org.opensourcepos.android.domain.calculator.TableFloorLayoutCalculator.MAX_POS_Y
+        )
+        tableDao.updatePosition(tableId, sx, sy)
+    }
+
+    suspend fun updateMetadata(
+        tableId: Long,
+        name: String,
+        areaName: String,
+        shape: String,
+        seats: Int
+    ) {
+        require(name.isNotBlank()) { "Nama meja wajib diisi" }
+        tableDao.updateMetadata(
+            tableId = tableId,
+            name = name.trim(),
+            areaName = areaName.trim().ifBlank { "Indoor" },
+            shape = shape.uppercase(),
+            seats = seats.coerceIn(1, 24)
+        )
+    }
+
+    suspend fun autoArrangeArea(areaName: String? = null) = db.withTransaction {
+        val allTables = tableDao.observeTables().first()
+        val targetTables = if (areaName.isNullOrBlank() || areaName == "Semua") {
+            allTables
+        } else {
+            allTables.filter { it.areaName.equals(areaName, ignoreCase = true) }
+        }
+        val positions = org.opensourcepos.android.domain.calculator.TableFloorLayoutCalculator
+            .autoArrangePositions(targetTables.size, columns = 3)
+        targetTables.forEachIndexed { idx, tbl ->
+            val (px, py) = positions[idx]
+            tableDao.updatePosition(tbl.dinnerTableId, px, py)
+        }
     }
 
     suspend fun setStatus(tableId: Long, status: DinnerTableStatus) {
