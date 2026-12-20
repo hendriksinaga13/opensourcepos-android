@@ -350,7 +350,17 @@ data class DinnerTableEntity(
     @ColumnInfo(name = "status")
     val status: Int = 0, // 0=AVAILABLE, 1=OCCUPIED
     @ColumnInfo(name = "deleted")
-    val deleted: Int = 0
+    val deleted: Int = 0,
+    @ColumnInfo(name = "area_name")
+    val areaName: String = "Indoor",
+    @ColumnInfo(name = "shape")
+    val shape: String = "SQUARE", // SQUARE, ROUND, RECTANGLE
+    @ColumnInfo(name = "seats")
+    val seats: Int = 4,
+    @ColumnInfo(name = "pos_x")
+    val posX: Float = 0.05f,
+    @ColumnInfo(name = "pos_y")
+    val posY: Float = 0.05f
 )
 
 // ==================== 7. SYNC OUTBOX QUEUE ====================

@@ -240,6 +240,57 @@ class TableOpsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun addTable(name: String, areaName: String, shape: String, seats: Int) {
+        viewModelScope.launch {
+            runCatching { container.dinnerTableRepository.addTable(name, areaName, shape, seats) }
+                .onSuccess { _message.value = "Meja '$name' ditambahkan di area $areaName" }
+                .onFailure { _message.value = it.message ?: "Gagal menambah meja" }
+        }
+    }
+
+    fun updateTablePosition(tableId: Long, posX: Float, posY: Float) {
+        viewModelScope.launch {
+            runCatching { container.dinnerTableRepository.updatePosition(tableId, posX, posY) }
+                .onFailure { _message.value = it.message ?: "Gagal menyimpan posisi meja" }
+        }
+    }
+
+    fun updateTableMetadata(tableId: Long, name: String, areaName: String, shape: String, seats: Int) {
+        viewModelScope.launch {
+            runCatching {
+                container.dinnerTableRepository.updateMetadata(tableId, name, areaName, shape, seats)
+            }.onSuccess { _message.value = "Properti meja '$name' diperbarui" }
+                .onFailure { _message.value = it.message ?: "Gagal memperbarui meja" }
+        }
+    }
+
+    fun autoArrangeArea(areaName: String?) {
+        viewModelScope.launch {
+            runCatching { container.dinnerTableRepository.autoArrangeArea(areaName) }
+                .onSuccess { _message.value = "Denah meja dirapikan otomatis" }
+                .onFailure { _message.value = it.message ?: "Gagal merapikan denah" }
+        }
+    }
+
+    fun toggleTableStatus(table: DinnerTableEntity) {
+        viewModelScope.launch {
+            val next = if (table.status == 0) {
+                org.opensourcepos.android.domain.model.DinnerTableStatus.OCCUPIED
+            } else {
+                org.opensourcepos.android.domain.model.DinnerTableStatus.AVAILABLE
+            }
+            container.dinnerTableRepository.setStatus(table.dinnerTableId, next)
+            _message.value = "${table.name} ditandai ${next.label}"
+        }
+    }
+
+    fun deleteTable(tableId: Long) {
+        viewModelScope.launch {
+            container.dinnerTableRepository.deleteTable(tableId)
+            _message.value = "Meja dihapus dari denah"
+        }
+    }
+
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {

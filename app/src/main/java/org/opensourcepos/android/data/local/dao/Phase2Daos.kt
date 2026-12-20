@@ -312,6 +312,21 @@ interface DinnerTableDao {
     @Query("UPDATE ospos_dinner_tables SET status = :status WHERE dinner_table_id = :tableId")
     suspend fun updateStatus(tableId: Long, status: Int)
 
+    @Query("UPDATE ospos_dinner_tables SET pos_x = :posX, pos_y = :posY WHERE dinner_table_id = :tableId")
+    suspend fun updatePosition(tableId: Long, posX: Float, posY: Float)
+
+    @Query(
+        "UPDATE ospos_dinner_tables SET name = :name, area_name = :areaName, shape = :shape, seats = :seats " +
+            "WHERE dinner_table_id = :tableId"
+    )
+    suspend fun updateMetadata(
+        tableId: Long,
+        name: String,
+        areaName: String,
+        shape: String,
+        seats: Int
+    )
+
     @Query("SELECT * FROM ospos_dinner_tables WHERE deleted = 0 ORDER BY dinner_table_id ASC")
     fun observeTables(): Flow<List<DinnerTableEntity>>
 

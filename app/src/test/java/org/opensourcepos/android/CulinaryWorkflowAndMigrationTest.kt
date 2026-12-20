@@ -389,4 +389,31 @@ class CulinaryWorkflowAndMigrationTest {
         assertEquals(10_500.0, sale.totalTax, 0.01)
         assertEquals(115_500.0, sale.grandTotal, 0.01)
     }
+
+    @Test
+    fun tableFloorPlanDragDropAndAutoArrangePersistsLayout() = runTest {
+        val vip2Id = tableRepo.addTable(
+            name = "VIP 2",
+            areaName = "VIP",
+            shape = "RECTANGLE",
+            seats = 10
+        )
+        // Simulate drag & drop to (0.42, 0.37) -> snaps to (0.40, 0.35)
+        tableRepo.updatePosition(vip2Id, 0.42f, 0.37f)
+        val afterDrag = tableRepo.getTableById(vip2Id)!!
+        assertEquals(0.40f, afterDrag.posX, 0.001f)
+        assertEquals(0.35f, afterDrag.posY, 0.001f)
+
+        // Update metadata
+        tableRepo.updateMetadata(vip2Id, "VIP Lounge", "VIP", "ROUND", 12)
+        val afterMeta = tableRepo.getTableById(vip2Id)!!
+        assertEquals("VIP Lounge", afterMeta.name)
+        assertEquals("ROUND", afterMeta.shape)
+        assertEquals(12, afterMeta.seats)
+
+        // Auto-arrange VIP area
+        tableRepo.autoArrangeArea("VIP")
+        val vipTables = tableRepo.observeTables().first().filter { it.areaName == "VIP" }
+        assertEquals(vipTables.size, vipTables.map { it.posX to it.posY }.distinct().size)
+    }
 }

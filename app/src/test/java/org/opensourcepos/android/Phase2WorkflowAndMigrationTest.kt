@@ -439,13 +439,14 @@ class Phase2WorkflowAndMigrationTest {
         rawDb.execSQL("INSERT INTO ospos_items (item_id, name, category, item_number, description, cost_price, unit_price, reorder_level, receiving_quantity, deleted) VALUES (99, 'Legacy V1 Kopi', 'Minuman', 'V1-99', 'From v1', 10000.0, 20000.0, 2.0, 1.0, 0)")
         rawDb.close()
 
-        // Open with Room v5 + MIGRATION_1_2 .. MIGRATION_4_5 (Room validates full schema!)
+        // Open with Room v6 + MIGRATION_1_2 .. MIGRATION_5_6 (Room validates full schema!)
         val migratedDb = Room.databaseBuilder(context, OsposDatabase::class.java, dbName)
             .addMigrations(
                 OsposMigrations.MIGRATION_1_2,
                 OsposMigrations.MIGRATION_2_3,
                 OsposMigrations.MIGRATION_3_4,
-                OsposMigrations.MIGRATION_4_5
+                OsposMigrations.MIGRATION_4_5,
+                OsposMigrations.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -455,11 +456,20 @@ class Phase2WorkflowAndMigrationTest {
             assertNotNull(legacyItem)
             assertEquals("Legacy V1 Kopi", legacyItem!!.name)
 
-            // Verify Phase 2 tables are writable after migration
+            // Verify Phase 2 & v6 Floor Plan table columns are writable after migration
             val tableId = migratedDb.dinnerTableDao().insertTable(
-                org.opensourcepos.android.data.local.entity.DinnerTableEntity(name = "Meja Migrasi")
+                org.opensourcepos.android.data.local.entity.DinnerTableEntity(
+                    name = "Meja Migrasi",
+                    areaName = "VIP",
+                    shape = "ROUND",
+                    seats = 6,
+                    posX = 0.25f,
+                    posY = 0.30f
+                )
             )
             assertTrue(tableId > 0L)
+            migratedDb.dinnerTableDao().updatePosition(tableId, 0.50f, 0.45f)
+            assertEquals(0.50f, migratedDb.dinnerTableDao().getTableById(tableId)!!.posX, 0.001f)
 
             // Verify Phase 4 Culinary tables are writable after v3 -> v4 migration
             val modGroupId = migratedDb.modifierDao().insertGroup(

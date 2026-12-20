@@ -250,11 +250,46 @@ class DatabaseSeeder(private val db: OsposDatabase) {
                 rewardsDao.insertPackage(CustomerPackageEntity(packageName = "Gold", pointsPercent = 5.0))
             }
 
-            // Seed default Phase 2 dinner tables
+            // Seed default Phase 2 & Floor Plan dinner tables
             if (tableDao.countTables() == 0) {
+                val positions = org.opensourcepos.android.domain.calculator.TableFloorLayoutCalculator
+                    .autoArrangePositions(4, columns = 2)
                 for (i in 1..4) {
-                    tableDao.insertTable(DinnerTableEntity(name = "Meja $i", status = 0))
+                    val (px, py) = positions[i - 1]
+                    tableDao.insertTable(
+                        DinnerTableEntity(
+                            name = "Meja $i",
+                            status = 0,
+                            areaName = "Indoor",
+                            shape = if (i % 2 == 0) "ROUND" else "SQUARE",
+                            seats = 4,
+                            posX = px,
+                            posY = py
+                        )
+                    )
                 }
+                tableDao.insertTable(
+                    DinnerTableEntity(
+                        name = "Teras 1",
+                        status = 0,
+                        areaName = "Outdoor",
+                        shape = "ROUND",
+                        seats = 2,
+                        posX = 0.05f,
+                        posY = 0.05f
+                    )
+                )
+                tableDao.insertTable(
+                    DinnerTableEntity(
+                        name = "VIP 1",
+                        status = 0,
+                        areaName = "VIP",
+                        shape = "RECTANGLE",
+                        seats = 8,
+                        posX = 0.05f,
+                        posY = 0.05f
+                    )
+                )
             }
 
             // Seed default Culinary F&B starter modifiers
