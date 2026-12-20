@@ -29,8 +29,10 @@ import org.opensourcepos.android.domain.model.ReceivingMode
 import org.opensourcepos.android.domain.model.SaleStatus
 import org.opensourcepos.android.domain.model.SaleType
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class OsposWorkflowIntegrationTest {
 
     private lateinit var db: OsposDatabase

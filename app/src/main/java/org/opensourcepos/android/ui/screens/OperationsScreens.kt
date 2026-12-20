@@ -14,9 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -234,7 +234,7 @@ fun ExpensesScreen(
         }
     ) { padding ->
         if (expenses.isEmpty()) {
-            EmptyStateView(Icons.Default.ReceiptLong, "Belum ada catatan pengeluaran", Modifier.padding(padding))
+            EmptyStateView(Icons.AutoMirrored.Filled.ReceiptLong, "Belum ada catatan pengeluaran", Modifier.padding(padding))
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(12.dp),

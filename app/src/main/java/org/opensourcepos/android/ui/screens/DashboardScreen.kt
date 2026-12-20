@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Badge
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.PointOfSale
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -80,7 +80,7 @@ fun DashboardScreen(
         ModuleTile("Pelanggan", Routes.CUSTOMERS, Icons.Default.Groups, OsposPermission.CUSTOMERS),
         ModuleTile("Pemasok", Routes.SUPPLIERS, Icons.Default.LocalShipping, OsposPermission.SUPPLIERS),
         ModuleTile("Penerimaan", Routes.RECEIVINGS, Icons.Default.MoveToInbox, OsposPermission.RECEIVINGS),
-        ModuleTile("Pengeluaran", Routes.EXPENSES, Icons.Default.ReceiptLong, OsposPermission.EXPENSES),
+        ModuleTile("Pengeluaran", Routes.EXPENSES, Icons.AutoMirrored.Filled.ReceiptLong, OsposPermission.EXPENSES),
         ModuleTile("Cashup / Shift", Routes.CASHUP, Icons.Default.AccountBalanceWallet, OsposPermission.CASHUPS),
         ModuleTile("Laporan", Routes.REPORTS, Icons.Default.Assessment, OsposPermission.REPORTS),
         ModuleTile("Karyawan", Routes.EMPLOYEES, Icons.Default.Badge, OsposPermission.EMPLOYEES),
