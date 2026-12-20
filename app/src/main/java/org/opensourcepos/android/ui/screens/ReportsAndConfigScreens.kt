@@ -20,6 +20,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -42,8 +43,11 @@ import androidx.compose.ui.unit.dp
 import org.opensourcepos.android.data.local.entity.StockLocationEntity
 import org.opensourcepos.android.data.repository.StoreConfig
 import org.opensourcepos.android.domain.calculator.ReceiptFormatter
+import org.opensourcepos.android.ui.components.DailyTrendBarChart
 import org.opensourcepos.android.ui.components.KpiCard
 import org.opensourcepos.android.ui.components.OsposTopBar
+import org.opensourcepos.android.ui.components.PaymentDonutChart
+import org.opensourcepos.android.ui.components.TopItemsHorizontalBarChart
 import org.opensourcepos.android.ui.viewmodel.OperationsViewModel
 
 @Composable
@@ -92,6 +96,17 @@ fun ReportsScreen(
                         KpiCard("Valuasi Stok (HPP)", ReceiptFormatter.formatMoney(snap.inventoryCostValuation, config.currencySymbol), Modifier.weight(1f))
                         KpiCard("Valuasi Stok (Jual)", ReceiptFormatter.formatMoney(snap.inventoryRetailValuation, config.currencySymbol), Modifier.weight(1f))
                     }
+                }
+
+                // Phase 3 Native Compose Canvas Charts
+                item {
+                    DailyTrendBarChart(data = snap.dailyTrend, currencySymbol = config.currencySymbol)
+                }
+                item {
+                    PaymentDonutChart(data = snap.paymentBreakdown, currencySymbol = config.currencySymbol)
+                }
+                item {
+                    TopItemsHorizontalBarChart(data = snap.topItems, currencySymbol = config.currencySymbol)
                 }
 
                 item {
@@ -144,6 +159,8 @@ fun ConfigScreen(
     locations: List<StockLocationEntity>,
     activeLocationId: Long,
     viewModel: OperationsViewModel,
+    syncAndPrinterViewModel: org.opensourcepos.android.ui.viewmodel.SyncAndPrinterViewModel? = null,
+    loyaltyAndTableViewModel: org.opensourcepos.android.ui.viewmodel.LoyaltyAndTableViewModel? = null,
     onSelectLocation: (Long) -> Unit,
     onBack: () -> Unit
 ) {
@@ -160,6 +177,9 @@ fun ConfigScreen(
     var header by remember(config) { mutableStateOf(config.receiptHeader) }
     var footer by remember(config) { mutableStateOf(config.receiptFooter) }
     var prefix by remember(config) { mutableStateOf(config.invoicePrefix) }
+    var rewardsEnabled by remember(config) { mutableStateOf(config.rewardsEnabled) }
+    var rewardPointValueText by remember(config) { mutableStateOf(config.rewardPointValue.toString()) }
+    var dinnerTablesEnabled by remember(config) { mutableStateOf(config.dinnerTablesEnabled) }
     var newLocationName by remember { mutableStateOf("") }
 
     LaunchedEffect(message) {
@@ -205,7 +225,7 @@ fun ConfigScreen(
             Button(
                 onClick = {
                     viewModel.saveStoreConfig(
-                        StoreConfig(
+                        config.copy(
                             companyName = companyName,
                             address = address,
                             phone = phone,
@@ -215,12 +235,200 @@ fun ConfigScreen(
                             defaultTaxRate = defaultTaxRate.toDoubleOrNull() ?: 0.0,
                             receiptHeader = header,
                             receiptFooter = footer,
-                            invoicePrefix = prefix
+                            invoicePrefix = prefix,
+                            rewardsEnabled = rewardsEnabled,
+                            rewardPointValue = rewardPointValueText.toDoubleOrNull() ?: 1000.0,
+                            dinnerTablesEnabled = dinnerTablesEnabled
                         )
                     )
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Simpan Konfigurasi") }
+
+            HorizontalDivider()
+            Text("Fitur Fase 2 (Rewards & Meja)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Aktifkan Poin Reward Pelanggan")
+                Switch(checked = rewardsEnabled, onCheckedChange = { rewardsEnabled = it })
+            }
+            if (rewardsEnabled) {
+                OutlinedTextField(
+                    value = rewardPointValueText,
+                    onValueChange = { rewardPointValueText = it },
+                    label = { Text("Nilai Tukar 1 Poin (${config.currencySymbol})") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Aktifkan Meja / Dinner Tables di POS")
+                Switch(checked = dinnerTablesEnabled, onCheckedChange = { dinnerTablesEnabled = it })
+            }
+
+            if (syncAndPrinterViewModel != null) {
+                HorizontalDivider()
+                val pairedDevices by syncAndPrinterViewModel.pairedDevices.collectAsState()
+                val btMsg by syncAndPrinterViewModel.message.collectAsState()
+                var paperWidth by remember(config.btPaperWidthMm) { mutableStateOf(config.btPaperWidthMm) }
+
+                LaunchedEffect(btMsg) {
+                    btMsg?.let {
+                        snackbarHostState.showSnackbar(it)
+                        syncAndPrinterViewModel.consumeMessage()
+                    }
+                }
+
+                Text("Printer Thermal Bluetooth ESC/POS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (config.btPrinterAddress.isNotBlank()) {
+                        "Terpilih: ${config.btPrinterName} (${config.btPrinterAddress}) • ${config.btPaperWidthMm}mm"
+                    } else {
+                        "Belum ada printer Bluetooth dipilih"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = paperWidth == 58,
+                        onClick = {
+                            paperWidth = 58
+                            if (config.btPrinterAddress.isNotBlank()) {
+                                syncAndPrinterViewModel.selectBluetoothPrinter(config.btPrinterName, config.btPrinterAddress, 58)
+                            }
+                        },
+                        label = { Text("58mm (32 col)") }
+                    )
+                    FilterChip(
+                        selected = paperWidth == 80,
+                        onClick = {
+                            paperWidth = 80
+                            if (config.btPrinterAddress.isNotBlank()) {
+                                syncAndPrinterViewModel.selectBluetoothPrinter(config.btPrinterName, config.btPrinterAddress, 80)
+                            }
+                        },
+                        label = { Text("80mm (48 col)") }
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { syncAndPrinterViewModel.refreshPairedPrinters() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Cari Printer Paired") }
+                    Button(
+                        enabled = config.btPrinterAddress.isNotBlank(),
+                        onClick = { syncAndPrinterViewModel.testPrintBluetooth() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Test Print") }
+                }
+                pairedDevices.forEach { dev ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        FilterChip(
+                            selected = dev.address == config.btPrinterAddress,
+                            onClick = {
+                                syncAndPrinterViewModel.selectBluetoothPrinter(dev.name, dev.address, paperWidth)
+                            },
+                            label = { Text("${dev.name} (${dev.address})") }
+                        )
+                    }
+                }
+
+                // Phase 3: Network TCP/IP Receipt Printer & Kitchen Printer Profile
+                var receiptNetHost by remember(config.receiptNetHost) { mutableStateOf(config.receiptNetHost) }
+                var receiptNetPort by remember(config.receiptNetPort) { mutableStateOf(config.receiptNetPort.toString()) }
+                var kitchenType by remember(config.kitchenPrinterType) { mutableStateOf(config.kitchenPrinterType) }
+                var kitchenNetHost by remember(config.kitchenNetHost) { mutableStateOf(config.kitchenNetHost) }
+                var kitchenNetPort by remember(config.kitchenNetPort) { mutableStateOf(config.kitchenNetPort.toString()) }
+
+                HorizontalDivider()
+                Text("Printer Struk Jaringan (TCP/IP 9100)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = receiptNetHost,
+                        onValueChange = { receiptNetHost = it },
+                        label = { Text("IP Printer Struk") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1.4f)
+                    )
+                    OutlinedTextField(
+                        value = receiptNetPort,
+                        onValueChange = { receiptNetPort = it },
+                        label = { Text("Port") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(0.6f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = receiptNetHost.isNotBlank(),
+                        onClick = {
+                            syncAndPrinterViewModel.saveReceiptNetworkPrinter(
+                                receiptNetHost,
+                                receiptNetPort.toIntOrNull() ?: 9100,
+                                paperWidth
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Pakai TCP/IP Struk") }
+                    OutlinedButton(
+                        enabled = config.receiptNetHost.isNotBlank() || config.btPrinterAddress.isNotBlank(),
+                        onClick = { syncAndPrinterViewModel.testPrintBluetooth() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Test Struk") }
+                }
+
+                HorizontalDivider()
+                Text("Printer Dapur / Bar (KOT)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = kitchenType == "NONE", onClick = { kitchenType = "NONE" }, label = { Text("Nonaktif") })
+                    FilterChip(selected = kitchenType == "NETWORK_TCP", onClick = { kitchenType = "NETWORK_TCP" }, label = { Text("TCP/IP") })
+                    FilterChip(selected = kitchenType == "BLUETOOTH", onClick = { kitchenType = "BLUETOOTH" }, label = { Text("Bluetooth") })
+                }
+                if (kitchenType == "NETWORK_TCP") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = kitchenNetHost,
+                            onValueChange = { kitchenNetHost = it },
+                            label = { Text("IP Printer Dapur") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1.4f)
+                        )
+                        OutlinedTextField(
+                            value = kitchenNetPort,
+                            onValueChange = { kitchenNetPort = it },
+                            label = { Text("Port") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(0.6f)
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            syncAndPrinterViewModel.saveKitchenPrinter(
+                                type = kitchenType,
+                                btName = config.btPrinterName,
+                                btAddress = config.btPrinterAddress,
+                                netHost = kitchenNetHost,
+                                netPort = kitchenNetPort.toIntOrNull() ?: 9100,
+                                paperWidthMm = paperWidth
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Simpan Printer Dapur") }
+                    OutlinedButton(
+                        enabled = kitchenType != "NONE",
+                        onClick = { syncAndPrinterViewModel.testPrintKitchen() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Test Dapur") }
+                }
+            }
 
             HorizontalDivider()
             Text("Lokasi Stok (Stock Locations)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

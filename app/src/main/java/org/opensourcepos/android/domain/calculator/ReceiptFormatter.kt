@@ -39,7 +39,11 @@ data class ReceiptData(
     val grandTotal: Double,
     val payments: List<ReceiptPaymentItem>,
     val changeDue: Double,
-    val amountDue: Double
+    val amountDue: Double,
+    val dinnerTableName: String? = null,
+    val taxBreakdown: Map<String, Double> = emptyMap(),
+    val rewardPointsEarned: Double = 0.0,
+    val rewardPointsBalance: Double? = null
 )
 
 object ReceiptFormatter {
@@ -80,6 +84,9 @@ object ReceiptFormatter {
         sb.appendLine(row("Tanggal", df.format(Date(data.saleTimeMillis))))
         sb.appendLine(row("Kasir", data.cashierName))
         sb.appendLine(row("Tipe", data.saleTypeLabel))
+        if (!data.dinnerTableName.isNullOrBlank()) {
+            sb.appendLine(row("Meja", data.dinnerTableName))
+        }
         if (!data.customerName.isNullOrBlank()) {
             sb.appendLine(row("Pelanggan", data.customerName))
         }
@@ -101,7 +108,11 @@ object ReceiptFormatter {
         if (data.totalDiscount != 0.0) {
             sb.appendLine(row("Total Diskon", "-${formatMoney(kotlin.math.abs(data.totalDiscount), data.currencySymbol)}"))
         }
-        if (data.totalTax != 0.0) {
+        if (data.taxBreakdown.isNotEmpty()) {
+            data.taxBreakdown.forEach { (taxName, taxAmt) ->
+                sb.appendLine(row(taxName, formatMoney(taxAmt, data.currencySymbol)))
+            }
+        } else if (data.totalTax != 0.0) {
             sb.appendLine(row("Pajak", formatMoney(data.totalTax, data.currencySymbol)))
         }
         sb.appendLine(row("TOTAL", formatMoney(data.grandTotal, data.currencySymbol)))
@@ -115,6 +126,15 @@ object ReceiptFormatter {
         }
         if (data.amountDue > 0.0) {
             sb.appendLine(row("Sisa Tagihan", formatMoney(data.amountDue, data.currencySymbol)))
+        }
+        if (data.rewardPointsEarned > 0.0 || data.rewardPointsBalance != null) {
+            sb.appendLine(sep)
+            if (data.rewardPointsEarned > 0.0) {
+                sb.appendLine(row("Poin Didapat", "+${data.rewardPointsEarned}"))
+            }
+            if (data.rewardPointsBalance != null) {
+                sb.appendLine(row("Saldo Poin", "${data.rewardPointsBalance}"))
+            }
         }
 
         sb.appendLine(sep)

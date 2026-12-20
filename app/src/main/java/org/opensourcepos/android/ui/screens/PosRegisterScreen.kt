@@ -75,19 +75,26 @@ import org.opensourcepos.android.ui.viewmodel.PosViewModel
 @Composable
 fun PosRegisterScreen(
     employeeId: Long,
+    cashierName: String = "Kasir",
     config: StoreConfig,
     viewModel: PosViewModel,
+    syncAndPrinterViewModel: org.opensourcepos.android.ui.viewmodel.SyncAndPrinterViewModel? = null,
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val items by viewModel.itemsWithStock.collectAsState()
+    val itemKits by viewModel.itemKits.collectAsState()
     val customers by viewModel.customers.collectAsState()
+    val dinnerTables by viewModel.dinnerTables.collectAsState()
     val suspendedSales by viewModel.suspendedSales.collectAsState()
     val recentSales by viewModel.recentSales.collectAsState()
+    val btMessage = syncAndPrinterViewModel?.message?.collectAsState()?.value
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showScanner by remember { mutableStateOf(false) }
     var showCustomerPicker by remember { mutableStateOf(false) }
+    var showTablePicker by remember { mutableStateOf(false) }
+    var showKitsTab by remember { mutableStateOf(false) }
     var showSuspendedDialog by remember { mutableStateOf(false) }
     var showHistoryDialog by remember { mutableStateOf(false) }
     var showCheckoutDialog by remember { mutableStateOf(false) }
@@ -99,12 +106,21 @@ fun PosRegisterScreen(
             viewModel.consumeMessage()
         }
     }
+    LaunchedEffect(btMessage) {
+        btMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            syncAndPrinterViewModel?.consumeMessage()
+        }
+    }
+
+    val customerLabel = uiState.selectedCustomer?.person?.fullName ?: "Pelanggan Umum"
+    val tableLabel = uiState.selectedTable?.name?.let { " • $it" } ?: ""
 
     Scaffold(
         topBar = {
             OsposTopBar(
                 title = "Kasir / Register",
-                subtitle = uiState.selectedCustomer?.person?.fullName ?: "Pelanggan Umum",
+                subtitle = "$customerLabel$tableLabel",
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { showCustomerPicker = true }) {
@@ -128,26 +144,66 @@ fun PosRegisterScreen(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Mode selector + Search + Barcode
-            Row(
+            // Mode selector + Table + Kits + KOT
+            LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = uiState.saleType == SaleType.POS,
-                    onClick = { viewModel.setSaleType(SaleType.POS) },
-                    label = { Text("Penjualan") }
-                )
-                FilterChip(
-                    selected = uiState.saleType == SaleType.RETURN,
-                    onClick = { viewModel.setSaleType(SaleType.RETURN) },
-                    label = { Text("Retur") }
-                )
-                Spacer(Modifier.weight(1f))
+                item {
+                    FilterChip(
+                        selected = uiState.saleType == SaleType.POS,
+                        onClick = { viewModel.setSaleType(SaleType.POS) },
+                        label = { Text("Penjualan") }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = uiState.saleType == SaleType.RETURN,
+                        onClick = { viewModel.setSaleType(SaleType.RETURN) },
+                        label = { Text("Retur") }
+                    )
+                }
+                if (config.dinnerTablesEnabled && dinnerTables.isNotEmpty()) {
+                    item {
+                        FilterChip(
+                            selected = uiState.selectedTable != null,
+                            onClick = { showTablePicker = true },
+                            label = { Text(uiState.selectedTable?.name ?: "Pilih Meja") }
+                        )
+                    }
+                }
+                if (itemKits.isNotEmpty()) {
+                    item {
+                        FilterChip(
+                            selected = showKitsTab,
+                            onClick = { showKitsTab = !showKitsTab },
+                            label = { Text(if (showKitsTab) "Paket (${itemKits.size})" else "Paket") }
+                        )
+                    }
+                }
+                if (uiState.cartLines.isNotEmpty() && syncAndPrinterViewModel != null) {
+                    item {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                syncAndPrinterViewModel.sendDeltaKot(
+                                    saleId = uiState.suspendedSaleId,
+                                    dinnerTableName = uiState.selectedTable?.name,
+                                    cashierName = cashierName,
+                                    cartLines = uiState.cartLines,
+                                    note = uiState.comment
+                                )
+                            },
+                            label = { Text("Kirim Dapur (KOT)") }
+                        )
+                    }
+                }
                 if (suspendedSales.isNotEmpty()) {
-                    TextButton(onClick = { showSuspendedDialog = true }) {
-                        Text("Tertahan (${suspendedSales.size})")
+                    item {
+                        TextButton(onClick = { showSuspendedDialog = true }) {
+                            Text("Tertahan (${suspendedSales.size})")
+                        }
                     }
                 }
             }
@@ -169,25 +225,55 @@ fun PosRegisterScreen(
                 }
             }
 
-            // Quick Catalog Horizontal / Compact Picker
+            // Quick Catalog Horizontal / Compact Picker (Items or Item Kits)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(items.take(20), key = { it.item.itemId }) { entry ->
-                    Card(
-                        modifier = Modifier
-                            .width(156.dp)
-                            .clickable {
-                                viewModel.addItemToCart(
-                                    itemId = entry.item.itemId,
-                                    name = entry.item.name,
-                                    unitPrice = entry.item.unitPrice,
-                                    costPrice = entry.item.costPrice
+                if (showKitsTab) {
+                    items(itemKits, key = { it.itemKitId }) { kit ->
+                        Card(
+                            modifier = Modifier
+                                .width(164.dp)
+                                .clickable { viewModel.addItemKitToCart(kit.itemKitId) },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = kit.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
-                            },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
+                                Text(
+                                    text = ReceiptFormatter.formatMoney(kit.unitPrice, config.currencySymbol),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Paket / Bundling",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(items.take(20), key = { it.item.itemId }) { entry ->
+                        Card(
+                            modifier = Modifier
+                                .width(156.dp)
+                                .clickable {
+                                    viewModel.addItemToCart(
+                                        itemId = entry.item.itemId,
+                                        name = entry.item.name,
+                                        unitPrice = entry.item.unitPrice,
+                                        costPrice = entry.item.costPrice,
+                                        taxCategoryId = entry.item.taxCategoryId
+                                    )
+                                },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(
                                 text = entry.item.name,
@@ -205,6 +291,7 @@ fun PosRegisterScreen(
                                 text = "Stok: ${entry.stockQuantity.toInt()}",
                                 style = MaterialTheme.typography.labelSmall
                             )
+                            }
                         }
                     }
                 }
@@ -378,11 +465,47 @@ fun PosRegisterScreen(
         )
     }
 
+    if (showTablePicker) {
+        AlertDialog(
+            onDismissRequest = { showTablePicker = false },
+            title = { Text("Pilih Meja / Dinner Table") },
+            text = {
+                LazyColumn(modifier = Modifier.height(260.dp)) {
+                    item {
+                        TextButton(
+                            onClick = {
+                                viewModel.selectDinnerTable(null)
+                                showTablePicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Tanpa Meja (Takeaway)") }
+                    }
+                    items(dinnerTables, key = { it.dinnerTableId }) { tbl ->
+                        val statusLabel = org.opensourcepos.android.domain.model.DinnerTableStatus.fromCode(tbl.status).label
+                        TextButton(
+                            onClick = {
+                                viewModel.selectDinnerTable(tbl)
+                                showTablePicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("${tbl.name} ($statusLabel)") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTablePicker = false }) { Text("Tutup") }
+            }
+        )
+    }
+
     if (showCheckoutDialog) {
         CheckoutPaymentDialog(
             config = config,
             uiState = uiState,
             onAddPayment = viewModel::addPayment,
+            onLookupGiftcard = viewModel::lookupGiftcard,
+            onAddGiftcardPayment = viewModel::addGiftcardPayment,
+            onRedeemPoints = viewModel::redeemCustomerPoints,
             onRemovePayment = viewModel::removePaymentAt,
             onUpdateComment = viewModel::updateComment,
             onComplete = {
@@ -403,6 +526,9 @@ fun PosRegisterScreen(
                 } else {
                     LazyColumn(modifier = Modifier.height(260.dp)) {
                         items(suspendedSales, key = { it.saleId }) { sale ->
+                            val tableName = sale.dinnerTableId?.let { tid ->
+                                dinnerTables.firstOrNull { it.dinnerTableId == tid }?.name
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -414,7 +540,10 @@ fun PosRegisterScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("ID #${sale.saleId}", fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "ID #${sale.saleId}" + if (tableName != null) " • $tableName" else "",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                     Text(formatDateTime(sale.saleTime), style = MaterialTheme.typography.bodySmall)
                                 }
                                 Text(
@@ -474,8 +603,12 @@ fun PosRegisterScreen(
     }
 
     uiState.lastReceipt?.let { receipt ->
+        val hasThermal = syncAndPrinterViewModel != null &&
+            (config.btPrinterAddress.isNotBlank() || config.receiptNetHost.isNotBlank())
         ReceiptPreviewDialog(
             receipt = receipt,
+            hasBtPrinter = hasThermal,
+            onPrintBluetooth = { syncAndPrinterViewModel?.printReceiptBluetooth(receipt) },
             onDismiss = viewModel::dismissReceipt
         )
     }
@@ -544,12 +677,17 @@ private fun CheckoutPaymentDialog(
     config: StoreConfig,
     uiState: org.opensourcepos.android.ui.viewmodel.PosUiState,
     onAddPayment: (String, Double) -> Unit,
+    onLookupGiftcard: (String) -> Unit,
+    onAddGiftcardPayment: (String, Double) -> Unit,
+    onRedeemPoints: (Double) -> Unit,
     onRemovePayment: (Int) -> Unit,
     onUpdateComment: (String) -> Unit,
     onComplete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var selectedMethod by remember { mutableStateOf(PaymentType.CASH) }
+    var giftcardNumber by remember { mutableStateOf("") }
+    var pointsToRedeemText by remember { mutableStateOf("") }
     var amountText by remember(uiState.totals.amountDue) {
         mutableStateOf(
             if (uiState.totals.amountDue > 0) uiState.totals.amountDue.toString()
@@ -579,21 +717,97 @@ private fun CheckoutPaymentDialog(
                         )
                     }
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it },
-                        label = { Text("Jumlah Bayar") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(onClick = {
-                        amountText.toDoubleOrNull()?.let { onAddPayment(selectedMethod.code, it) }
-                    }) {
-                        Text("Tambah")
+
+                when (selectedMethod) {
+                    PaymentType.GIFTCARD -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = giftcardNumber,
+                                onValueChange = { giftcardNumber = it },
+                                label = { Text("Nomor Giftcard") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                enabled = giftcardNumber.isNotBlank(),
+                                onClick = { onLookupGiftcard(giftcardNumber) }
+                            ) { Text("Cek") }
+                        }
+                        uiState.lookedUpGiftcard?.let { card ->
+                            Text(
+                                "Saldo #${card.giftcardNumber}: ${ReceiptFormatter.formatMoney(card.value, config.currencySymbol)}",
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = amountText,
+                                onValueChange = { amountText = it },
+                                label = { Text("Nominal Giftcard") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                enabled = giftcardNumber.isNotBlank(),
+                                onClick = {
+                                    amountText.toDoubleOrNull()?.let { onAddGiftcardPayment(giftcardNumber, it) }
+                                }
+                            ) { Text("Pakai") }
+                        }
+                    }
+                    PaymentType.REWARD_POINTS -> {
+                        val custPoints = uiState.selectedCustomer?.customer?.points ?: 0.0
+                        Text(
+                            "Saldo Poin: $custPoints (1 poin = ${ReceiptFormatter.formatMoney(config.rewardPointValue, config.currencySymbol)})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = pointsToRedeemText,
+                                onValueChange = { pointsToRedeemText = it },
+                                label = { Text("Jumlah Poin") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                enabled = custPoints > 0.0,
+                                onClick = {
+                                    val pts = pointsToRedeemText.toDoubleOrNull() ?: custPoints
+                                    onRedeemPoints(pts)
+                                    pointsToRedeemText = ""
+                                }
+                            ) { Text("Tukar") }
+                        }
+                    }
+                    else -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = amountText,
+                                onValueChange = { amountText = it },
+                                label = { Text("Jumlah Bayar") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(onClick = {
+                                amountText.toDoubleOrNull()?.let { onAddPayment(selectedMethod.code, it) }
+                            }) {
+                                Text("Tambah")
+                            }
+                        }
                     }
                 }
 
@@ -605,7 +819,12 @@ private fun CheckoutPaymentDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("${p.paymentType}: ${ReceiptFormatter.formatMoney(p.amount, config.currencySymbol)}")
+                            val label = if (!p.giftcardNumber.isNullOrBlank()) {
+                                "${p.paymentType} #${p.giftcardNumber}"
+                            } else {
+                                p.paymentType
+                            }
+                            Text("$label: ${ReceiptFormatter.formatMoney(p.amount, config.currencySymbol)}")
                             IconButton(onClick = { onRemovePayment(idx) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Hapus Pembayaran")
                             }
@@ -648,6 +867,8 @@ private fun CheckoutPaymentDialog(
 @Composable
 private fun ReceiptPreviewDialog(
     receipt: ReceiptData,
+    hasBtPrinter: Boolean = false,
+    onPrintBluetooth: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -666,16 +887,28 @@ private fun ReceiptPreviewDialog(
             }
         },
         confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { ReceiptPrintHelper.shareReceiptText(context, receipt) }) {
-                    Icon(Icons.Default.Share, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Bagikan")
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (hasBtPrinter) {
+                    Button(
+                        onClick = onPrintBluetooth,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Print, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Cetak Thermal BT")
+                    }
                 }
-                Button(onClick = { ReceiptPrintHelper.printReceiptHtml(context, receipt) }) {
-                    Icon(Icons.Default.Print, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Cetak")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { ReceiptPrintHelper.shareReceiptText(context, receipt) }) {
+                        Icon(Icons.Default.Share, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Bagikan")
+                    }
+                    Button(onClick = { ReceiptPrintHelper.printReceiptHtml(context, receipt) }) {
+                        Icon(Icons.Default.Print, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Cetak PDF")
+                    }
                 }
             }
         },

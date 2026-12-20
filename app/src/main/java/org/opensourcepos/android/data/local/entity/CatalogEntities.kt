@@ -30,7 +30,13 @@ data class CustomerEntity(
     @ColumnInfo(name = "discount_percent")
     val discountPercent: Double = 0.0,
     @ColumnInfo(name = "deleted")
-    val deleted: Int = 0
+    val deleted: Int = 0,
+    @ColumnInfo(name = "points")
+    val points: Double = 0.0,
+    @ColumnInfo(name = "tax_code_id")
+    val taxCodeId: Long? = null,
+    @ColumnInfo(name = "package_id")
+    val packageId: Long? = null
 )
 
 @Entity(
@@ -91,7 +97,9 @@ data class ItemEntity(
     @ColumnInfo(name = "receiving_quantity")
     val receivingQuantity: Double = 1.0,
     @ColumnInfo(name = "deleted")
-    val deleted: Int = 0
+    val deleted: Int = 0,
+    @ColumnInfo(name = "tax_category_id")
+    val taxCategoryId: Long? = null
 )
 
 @Entity(

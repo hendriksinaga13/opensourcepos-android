@@ -2,6 +2,7 @@ package org.opensourcepos.android.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import org.opensourcepos.android.data.local.OsposDatabase
+import org.opensourcepos.android.data.local.dao.DailySalesTrendRow
 import org.opensourcepos.android.data.local.dao.ExpenseSummaryRow
 import org.opensourcepos.android.data.local.dao.ExpenseWithCategory
 import org.opensourcepos.android.data.local.dao.LowStockRow
@@ -25,13 +26,15 @@ data class FullReportSnapshot(
     val inventoryCostValuation: Double,
     val inventoryRetailValuation: Double,
     val expenseSummary: List<ExpenseSummaryRow>,
-    val totalExpenses: Double
+    val totalExpenses: Double,
+    val dailyTrend: List<DailySalesTrendRow> = emptyList()
 )
 
 class FinanceAndReportRepository(private val db: OsposDatabase) {
 
     private val financeDao = db.financeDao()
     private val reportDao = db.reportDao()
+    private val receivableDao = db.receivableDao()
 
     // --- Expenses ---
     fun observeExpenseCategories(): Flow<List<ExpenseCategoryEntity>> =
@@ -104,6 +107,7 @@ class FinanceAndReportRepository(private val db: OsposDatabase) {
             .filter { it.paymentType.equals(PaymentType.DUE.code, ignoreCase = true) }
             .sumOf { it.totalAmount }
         val cashExpenses = financeDao.sumCashExpensesBetween(cashup.openDate, toMillis)
+        val arCashCollections = receivableDao.sumCashReceivablePaymentsBetween(cashup.openDate, toMillis)
 
         return CashupCalculator.computeExpected(
             openAmountCash = cashup.openAmountCash,
@@ -113,7 +117,8 @@ class FinanceAndReportRepository(private val db: OsposDatabase) {
             checkSales = checkSales,
             dueSales = dueSales,
             cashExpenses = cashExpenses,
-            transferAmountCash = transferAmountCash
+            transferAmountCash = transferAmountCash,
+            arCashCollections = arCashCollections
         )
     }
 
@@ -166,6 +171,7 @@ class FinanceAndReportRepository(private val db: OsposDatabase) {
         val costVal = reportDao.getInventoryCostValuation(locationId)
         val retailVal = reportDao.getInventoryRetailValuation(locationId)
         val expenseSummary = reportDao.getExpenseSummary(fromMillis, toMillis)
+        val dailyTrend = reportDao.getDailySalesTrend(fromMillis, toMillis)
 
         return FullReportSnapshot(
             salesSummary = salesSummary,
@@ -177,7 +183,8 @@ class FinanceAndReportRepository(private val db: OsposDatabase) {
             inventoryCostValuation = costVal,
             inventoryRetailValuation = retailVal,
             expenseSummary = expenseSummary,
-            totalExpenses = expenseSummary.sumOf { it.totalAmount }
+            totalExpenses = expenseSummary.sumOf { it.totalAmount },
+            dailyTrend = dailyTrend
         )
     }
 }

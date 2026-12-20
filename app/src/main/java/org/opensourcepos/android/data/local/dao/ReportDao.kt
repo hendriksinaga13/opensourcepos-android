@@ -151,4 +151,33 @@ interface ReportDao {
         """
     )
     suspend fun getExpenseSummary(fromMillis: Long, toMillis: Long): List<ExpenseSummaryRow>
+
+    @Query(
+        """
+        SELECT strftime('%Y-%m-%d', s.sale_time / 1000, 'unixepoch', 'localtime') AS dayKey,
+               COALESCE(SUM(s.grand_total), 0.0) AS revenue,
+               COALESCE((
+                   SELECT SUM(si.quantity_purchased * si.item_cost_price)
+                   FROM ospos_sales_items si
+                   INNER JOIN ospos_sales s2 ON si.sale_id = s2.sale_id
+                   WHERE s2.sale_status = 0
+                     AND strftime('%Y-%m-%d', s2.sale_time / 1000, 'unixepoch', 'localtime') =
+                         strftime('%Y-%m-%d', s.sale_time / 1000, 'unixepoch', 'localtime')
+                     AND s2.sale_time BETWEEN :fromMillis AND :toMillis
+               ), 0.0) AS cogs,
+               COUNT(*) AS transactionCount
+        FROM ospos_sales s
+        WHERE s.sale_status = 0 AND s.sale_time BETWEEN :fromMillis AND :toMillis
+        GROUP BY dayKey
+        ORDER BY dayKey ASC
+        """
+    )
+    suspend fun getDailySalesTrend(fromMillis: Long, toMillis: Long): List<DailySalesTrendRow>
 }
+
+data class DailySalesTrendRow(
+    val dayKey: String,
+    val revenue: Double,
+    val cogs: Double,
+    val transactionCount: Int
+)

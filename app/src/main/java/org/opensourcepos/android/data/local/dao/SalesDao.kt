@@ -46,6 +46,9 @@ interface SalesDao {
     @Query("SELECT * FROM ospos_sales WHERE customer_id = :customerId AND sale_status = 0 ORDER BY sale_time DESC")
     fun observeSalesForCustomer(customerId: Long): Flow<List<SaleEntity>>
 
+    @Query("UPDATE ospos_sales SET reward_points_earned = :earned WHERE sale_id = :saleId")
+    suspend fun updateRewardPointsEarned(saleId: Long, earned: Double)
+
     @Query("DELETE FROM ospos_sales WHERE sale_id = :saleId")
     suspend fun deleteSaleById(saleId: Long)
 }

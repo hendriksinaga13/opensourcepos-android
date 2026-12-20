@@ -4,21 +4,38 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import org.opensourcepos.android.data.local.dao.AttributeDao
 import org.opensourcepos.android.data.local.dao.CatalogDao
 import org.opensourcepos.android.data.local.dao.CoreDao
+import org.opensourcepos.android.data.local.dao.DinnerTableDao
 import org.opensourcepos.android.data.local.dao.FinanceDao
+import org.opensourcepos.android.data.local.dao.GiftcardDao
+import org.opensourcepos.android.data.local.dao.ItemKitDao
 import org.opensourcepos.android.data.local.dao.ReceivingDao
 import org.opensourcepos.android.data.local.dao.ReportDao
+import org.opensourcepos.android.data.local.dao.RewardsDao
 import org.opensourcepos.android.data.local.dao.SalesDao
+import org.opensourcepos.android.data.local.dao.SyncDao
+import org.opensourcepos.android.data.local.dao.TaxDao
 import org.opensourcepos.android.data.local.entity.AppConfigEntity
+import org.opensourcepos.android.data.local.entity.AttributeDefinitionEntity
+import org.opensourcepos.android.data.local.entity.AttributeLinkEntity
+import org.opensourcepos.android.data.local.entity.AttributeValueEntity
 import org.opensourcepos.android.data.local.entity.CashupEntity
 import org.opensourcepos.android.data.local.entity.CustomerEntity
+import org.opensourcepos.android.data.local.entity.CustomerPackageEntity
+import org.opensourcepos.android.data.local.entity.CustomerPointsEntity
+import org.opensourcepos.android.data.local.entity.DinnerTableEntity
 import org.opensourcepos.android.data.local.entity.EmployeeEntity
 import org.opensourcepos.android.data.local.entity.ExpenseCategoryEntity
 import org.opensourcepos.android.data.local.entity.ExpenseEntity
+import org.opensourcepos.android.data.local.entity.GiftcardEntity
+import org.opensourcepos.android.data.local.entity.GiftcardTransactionEntity
 import org.opensourcepos.android.data.local.entity.GrantEntity
 import org.opensourcepos.android.data.local.entity.InventoryEntity
 import org.opensourcepos.android.data.local.entity.ItemEntity
+import org.opensourcepos.android.data.local.entity.ItemKitEntity
+import org.opensourcepos.android.data.local.entity.ItemKitItemEntity
 import org.opensourcepos.android.data.local.entity.ItemQuantityEntity
 import org.opensourcepos.android.data.local.entity.ItemTaxEntity
 import org.opensourcepos.android.data.local.entity.PermissionEntity
@@ -31,6 +48,23 @@ import org.opensourcepos.android.data.local.entity.SaleItemTaxEntity
 import org.opensourcepos.android.data.local.entity.SalePaymentEntity
 import org.opensourcepos.android.data.local.entity.StockLocationEntity
 import org.opensourcepos.android.data.local.entity.SupplierEntity
+import org.opensourcepos.android.data.local.dao.KotDao
+import org.opensourcepos.android.data.local.dao.ReceivableDao
+import org.opensourcepos.android.data.local.dao.StockOpnameDao
+import org.opensourcepos.android.data.local.dao.StockTransferDao
+import org.opensourcepos.android.data.local.entity.KotItemEntity
+import org.opensourcepos.android.data.local.entity.KotTicketEntity
+import org.opensourcepos.android.data.local.entity.ReceivableEntity
+import org.opensourcepos.android.data.local.entity.ReceivablePaymentEntity
+import org.opensourcepos.android.data.local.entity.StockOpnameEntity
+import org.opensourcepos.android.data.local.entity.StockOpnameItemEntity
+import org.opensourcepos.android.data.local.entity.StockTransferEntity
+import org.opensourcepos.android.data.local.entity.StockTransferItemEntity
+import org.opensourcepos.android.data.local.entity.SyncQueueEntity
+import org.opensourcepos.android.data.local.entity.TaxCategoryEntity
+import org.opensourcepos.android.data.local.entity.TaxCodeEntity
+import org.opensourcepos.android.data.local.entity.TaxJurisdictionEntity
+import org.opensourcepos.android.data.local.entity.TaxRateEntity
 
 @Database(
     entities = [
@@ -54,9 +88,34 @@ import org.opensourcepos.android.data.local.entity.SupplierEntity
         ReceivingItemEntity::class,
         ExpenseCategoryEntity::class,
         ExpenseEntity::class,
-        CashupEntity::class
+        CashupEntity::class,
+        // Phase 2 entities
+        ItemKitEntity::class,
+        ItemKitItemEntity::class,
+        AttributeDefinitionEntity::class,
+        AttributeValueEntity::class,
+        AttributeLinkEntity::class,
+        TaxCategoryEntity::class,
+        TaxJurisdictionEntity::class,
+        TaxCodeEntity::class,
+        TaxRateEntity::class,
+        GiftcardEntity::class,
+        GiftcardTransactionEntity::class,
+        CustomerPackageEntity::class,
+        CustomerPointsEntity::class,
+        DinnerTableEntity::class,
+        SyncQueueEntity::class,
+        // Phase 3 entities
+        StockTransferEntity::class,
+        StockTransferItemEntity::class,
+        StockOpnameEntity::class,
+        StockOpnameItemEntity::class,
+        ReceivableEntity::class,
+        ReceivablePaymentEntity::class,
+        KotTicketEntity::class,
+        KotItemEntity::class
     ],
-    version = 1,
+    version = 3,
     exportSchema = false
 )
 abstract class OsposDatabase : RoomDatabase() {
@@ -66,6 +125,21 @@ abstract class OsposDatabase : RoomDatabase() {
     abstract fun receivingDao(): ReceivingDao
     abstract fun financeDao(): FinanceDao
     abstract fun reportDao(): ReportDao
+
+    // Phase 2 DAOs
+    abstract fun itemKitDao(): ItemKitDao
+    abstract fun attributeDao(): AttributeDao
+    abstract fun taxDao(): TaxDao
+    abstract fun giftcardDao(): GiftcardDao
+    abstract fun rewardsDao(): RewardsDao
+    abstract fun dinnerTableDao(): DinnerTableDao
+    abstract fun syncDao(): SyncDao
+
+    // Phase 3 DAOs
+    abstract fun stockTransferDao(): StockTransferDao
+    abstract fun stockOpnameDao(): StockOpnameDao
+    abstract fun receivableDao(): ReceivableDao
+    abstract fun kotDao(): KotDao
 
     companion object {
         @Volatile
@@ -78,9 +152,16 @@ abstract class OsposDatabase : RoomDatabase() {
                     OsposDatabase::class.java,
                     "ospos.db"
                 )
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(OsposMigrations.MIGRATION_1_2, OsposMigrations.MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }
+
+        fun resetInstance() {
+            synchronized(this) {
+                INSTANCE?.close()
+                INSTANCE = null
+            }
+        }
     }
 }

@@ -2,6 +2,8 @@ package org.opensourcepos.android.data.local
 
 import androidx.room.withTransaction
 import org.opensourcepos.android.data.local.entity.AppConfigEntity
+import org.opensourcepos.android.data.local.entity.CustomerPackageEntity
+import org.opensourcepos.android.data.local.entity.DinnerTableEntity
 import org.opensourcepos.android.data.local.entity.EmployeeEntity
 import org.opensourcepos.android.data.local.entity.ExpenseCategoryEntity
 import org.opensourcepos.android.data.local.entity.GrantEntity
@@ -12,6 +14,10 @@ import org.opensourcepos.android.data.local.entity.ItemTaxEntity
 import org.opensourcepos.android.data.local.entity.PermissionEntity
 import org.opensourcepos.android.data.local.entity.PersonEntity
 import org.opensourcepos.android.data.local.entity.StockLocationEntity
+import org.opensourcepos.android.data.local.entity.TaxCategoryEntity
+import org.opensourcepos.android.data.local.entity.TaxCodeEntity
+import org.opensourcepos.android.data.local.entity.TaxJurisdictionEntity
+import org.opensourcepos.android.data.local.entity.TaxRateEntity
 import org.opensourcepos.android.domain.model.OsposPermission
 import org.opensourcepos.android.domain.security.PasswordHasher
 
@@ -26,6 +32,29 @@ object ConfigKeys {
     const val RECEIPT_HEADER = "receipt_header"
     const val RECEIPT_FOOTER = "return_policy"
     const val INVOICE_PREFIX = "invoice_prefix"
+
+    // Phase 2 config keys
+    const val BT_PRINTER_NAME = "bt_printer_name"
+    const val BT_PRINTER_ADDRESS = "bt_printer_address"
+    const val BT_PAPER_WIDTH_MM = "bt_paper_width_mm"
+    const val REWARDS_ENABLED = "customer_reward_enable"
+    const val REWARD_POINT_VALUE = "reward_point_value"
+    const val DINNER_TABLES_ENABLED = "dinner_table_enable"
+    const val SYNC_ENABLED = "sync_enabled"
+    const val SYNC_BASE_URL = "sync_base_url"
+    const val SYNC_API_TOKEN = "sync_api_token"
+    const val SYNC_LAST_SUCCESS = "sync_last_success"
+
+    // Phase 3 multi-printer keys
+    const val RECEIPT_PRINTER_TYPE = "receipt_printer_type"
+    const val RECEIPT_NET_HOST = "receipt_net_host"
+    const val RECEIPT_NET_PORT = "receipt_net_port"
+    const val KITCHEN_PRINTER_TYPE = "kitchen_printer_type"
+    const val KITCHEN_BT_NAME = "kitchen_bt_name"
+    const val KITCHEN_BT_ADDRESS = "kitchen_bt_address"
+    const val KITCHEN_NET_HOST = "kitchen_net_host"
+    const val KITCHEN_NET_PORT = "kitchen_net_port"
+    const val KITCHEN_PAPER_WIDTH_MM = "kitchen_paper_width_mm"
 }
 
 class DatabaseSeeder(private val db: OsposDatabase) {
@@ -35,6 +64,9 @@ class DatabaseSeeder(private val db: OsposDatabase) {
             val coreDao = db.coreDao()
             val financeDao = db.financeDao()
             val catalogDao = db.catalogDao()
+            val taxDao = db.taxDao()
+            val rewardsDao = db.rewardsDao()
+            val tableDao = db.dinnerTableDao()
 
             // Always ensure permissions exist
             coreDao.insertPermissions(
@@ -83,7 +115,12 @@ class DatabaseSeeder(private val db: OsposDatabase) {
                         AppConfigEntity(ConfigKeys.DEFAULT_TAX_RATE, "11"),
                         AppConfigEntity(ConfigKeys.RECEIPT_HEADER, "Selamat Berbelanja"),
                         AppConfigEntity(ConfigKeys.RECEIPT_FOOTER, "Terima kasih telah berbelanja!"),
-                        AppConfigEntity(ConfigKeys.INVOICE_PREFIX, "POS")
+                        AppConfigEntity(ConfigKeys.INVOICE_PREFIX, "POS"),
+                        AppConfigEntity(ConfigKeys.BT_PAPER_WIDTH_MM, "58"),
+                        AppConfigEntity(ConfigKeys.REWARDS_ENABLED, "true"),
+                        AppConfigEntity(ConfigKeys.REWARD_POINT_VALUE, "1000"),
+                        AppConfigEntity(ConfigKeys.DINNER_TABLES_ENABLED, "true"),
+                        AppConfigEntity(ConfigKeys.SYNC_ENABLED, "false")
                     )
                 )
 
@@ -154,6 +191,13 @@ class DatabaseSeeder(private val db: OsposDatabase) {
                         )
                     )
                 }
+            } else {
+                // Ensure existing admin user receives any newly added Phase 2 permissions on upgrade
+                coreDao.getEmployeeByUsername("admin")?.let { admin ->
+                    coreDao.insertGrants(
+                        OsposPermission.entries.map { GrantEntity(it.id, admin.personId) }
+                    )
+                }
             }
 
             // Seed default expense categories
@@ -164,6 +208,47 @@ class DatabaseSeeder(private val db: OsposDatabase) {
                     ExpenseCategoryEntity(categoryName = "Perlengkapan", categoryDescription = "Kertas struk, plastik, ATK"),
                     ExpenseCategoryEntity(categoryName = "Lain-lain", categoryDescription = "Pengeluaran lain-lain")
                 ).forEach { financeDao.insertExpenseCategory(it) }
+            }
+
+            // Seed default Phase 2 multi-tier tax starter data
+            if (taxDao.countCategories() == 0) {
+                val catId = taxDao.insertCategory(TaxCategoryEntity(taxCategory = "Standar", taxGroupSequence = 1))
+                val jurId = taxDao.insertJurisdiction(
+                    TaxJurisdictionEntity(
+                        jurisdictionName = "Nasional",
+                        taxGroup = "PPN",
+                        taxType = 2,
+                        reportingAuthority = "DJP",
+                        taxGroupSequence = 1,
+                        cascadeSequence = 0
+                    )
+                )
+                val codeId = taxDao.insertTaxCode(
+                    TaxCodeEntity(taxCode = "ID-STD", taxCodeName = "Indonesia Standar", city = "Jakarta", state = "DKI")
+                )
+                taxDao.insertTaxRate(
+                    TaxRateEntity(
+                        rateTaxCodeId = codeId,
+                        rateTaxCategoryId = catId,
+                        rateJurisdictionId = jurId,
+                        taxRate = 11.0,
+                        taxRoundingCode = 1
+                    )
+                )
+            }
+
+            // Seed default Phase 2 reward packages
+            if (rewardsDao.countPackages() == 0) {
+                rewardsDao.insertPackage(CustomerPackageEntity(packageName = "Reguler", pointsPercent = 1.0))
+                rewardsDao.insertPackage(CustomerPackageEntity(packageName = "Silver", pointsPercent = 2.0))
+                rewardsDao.insertPackage(CustomerPackageEntity(packageName = "Gold", pointsPercent = 5.0))
+            }
+
+            // Seed default Phase 2 dinner tables
+            if (tableDao.countTables() == 0) {
+                for (i in 1..4) {
+                    tableDao.insertTable(DinnerTableEntity(name = "Meja $i", status = 0))
+                }
             }
         }
     }

@@ -123,8 +123,11 @@ class CatalogRepository(private val db: OsposDatabase) {
         companyName: String,
         accountNumber: String?,
         taxable: Boolean,
-        discountPercent: Double
+        discountPercent: Double,
+        taxCodeId: Long? = null,
+        packageId: Long? = null
     ): Long = db.withTransaction {
+        val existingCustomer = existingPersonId?.let { catalogDao.getCustomerById(it)?.customer }
         val personId = if (existingPersonId == null) {
             coreDao.insertPerson(
                 PersonEntity(
@@ -156,7 +159,10 @@ class CatalogRepository(private val db: OsposDatabase) {
                 companyName = companyName.trim(),
                 accountNumber = accountNumber?.trim()?.ifBlank { null },
                 taxable = if (taxable) 1 else 0,
-                discountPercent = discountPercent.coerceIn(0.0, 100.0)
+                discountPercent = discountPercent.coerceIn(0.0, 100.0),
+                points = existingCustomer?.points ?: 0.0,
+                taxCodeId = taxCodeId,
+                packageId = packageId
             )
         )
         personId

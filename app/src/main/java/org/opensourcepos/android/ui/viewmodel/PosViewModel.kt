@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.opensourcepos.android.data.local.dao.CustomerWithPerson
 import org.opensourcepos.android.data.local.dao.ItemWithStock
+import org.opensourcepos.android.data.local.entity.DinnerTableEntity
+import org.opensourcepos.android.data.local.entity.GiftcardEntity
+import org.opensourcepos.android.data.local.entity.ItemKitEntity
 import org.opensourcepos.android.data.local.entity.SaleEntity
 import org.opensourcepos.android.data.repository.CartLineDraft
 import org.opensourcepos.android.data.repository.PaymentDraft
@@ -21,9 +24,10 @@ import org.opensourcepos.android.di.AppContainer
 import org.opensourcepos.android.domain.calculator.CartTotals
 import org.opensourcepos.android.domain.calculator.LineCalculationInput
 import org.opensourcepos.android.domain.calculator.ReceiptData
+import org.opensourcepos.android.domain.calculator.RewardsCalculator
 import org.opensourcepos.android.domain.calculator.TaxAndDiscountCalculator
-import org.opensourcepos.android.domain.calculator.TaxRateInput
 import org.opensourcepos.android.domain.model.DiscountType
+import org.opensourcepos.android.domain.model.PaymentType
 import org.opensourcepos.android.domain.model.SaleStatus
 import org.opensourcepos.android.domain.model.SaleType
 
@@ -31,12 +35,14 @@ data class PosUiState(
     val searchQuery: String = "",
     val saleType: SaleType = SaleType.POS,
     val selectedCustomer: CustomerWithPerson? = null,
+    val selectedTable: DinnerTableEntity? = null,
     val cartLines: List<CartLineDraft> = emptyList(),
     val payments: List<PaymentDraft> = emptyList(),
     val comment: String = "",
     val suspendedSaleId: Long? = null,
     val totals: CartTotals = CartTotals(0.0, 0.0, 0.0, 0.0, emptyMap(), 0.0, 0.0, 0.0),
     val lastReceipt: ReceiptData? = null,
+    val lookedUpGiftcard: GiftcardEntity? = null,
     val message: String? = null
 )
 
@@ -59,8 +65,16 @@ class PosViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val itemKits: StateFlow<List<ItemKitEntity>> =
+        container.itemKitRepository.observeKits()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val customers: StateFlow<List<CustomerWithPerson>> =
         container.catalogRepository.observeCustomers()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val dinnerTables: StateFlow<List<DinnerTableEntity>> =
+        container.dinnerTableRepository.observeTables()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val suspendedSales: StateFlow<List<SaleEntity>> =
@@ -72,11 +86,13 @@ class PosViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var taxIncluded: Boolean = false
+    private var rewardPointValue: Double = 1000.0
 
     init {
         viewModelScope.launch {
             container.configRepository.observeStoreConfig().collect { cfg ->
                 taxIncluded = cfg.taxIncluded
+                rewardPointValue = cfg.rewardPointValue
                 recalculate()
             }
         }
@@ -92,46 +108,71 @@ class PosViewModel(
         recalculate()
     }
 
+    fun selectDinnerTable(table: DinnerTableEntity?) {
+        _uiState.update { it.copy(selectedTable = table) }
+    }
+
     fun selectCustomer(customer: CustomerWithPerson?) {
-        _uiState.update { state ->
+        viewModelScope.launch {
             val defaultDiscount = customer?.customer?.discountPercent ?: 0.0
-            val updatedLines = if (defaultDiscount > 0.0) {
-                state.cartLines.map { line ->
-                    if (line.discount == 0.0) line.copy(discount = defaultDiscount, discountType = DiscountType.PERCENT)
-                    else line
-                }
-            } else {
-                state.cartLines
+            val customerTaxCodeId = customer?.customer?.taxCodeId
+            val currentLines = _uiState.value.cartLines
+            val reTaxedLines = currentLines.map { line ->
+                val itemEntity = container.database.catalogDao().getItemById(line.itemId)
+                val taxes = container.taxRepository.resolveTaxesForItem(
+                    itemId = line.itemId,
+                    itemTaxCategoryId = itemEntity?.taxCategoryId,
+                    customerTaxCodeId = customerTaxCodeId
+                )
+                val disc = if (defaultDiscount > 0.0 && line.discount == 0.0) defaultDiscount else line.discount
+                line.copy(discount = disc, taxes = taxes)
             }
-            state.copy(selectedCustomer = customer, cartLines = updatedLines)
+            _uiState.update { it.copy(selectedCustomer = customer, cartLines = reTaxedLines) }
+            recalculate()
         }
-        recalculate()
     }
 
     fun addItemByBarcode(barcode: String) {
         viewModelScope.launch {
             val item = container.catalogRepository.getItemByBarcode(barcode)
-            if (item == null) {
-                _uiState.update { it.copy(message = "Barcode '$barcode' tidak ditemukan") }
-            } else {
+            if (item != null) {
                 addItemToCart(
                     itemId = item.itemId,
                     name = item.name,
                     unitPrice = item.unitPrice,
-                    costPrice = item.costPrice
+                    costPrice = item.costPrice,
+                    taxCategoryId = item.taxCategoryId
                 )
+                return@launch
+            }
+            val kit = container.itemKitRepository.getKitByNumber(barcode)
+            if (kit != null) {
+                addItemKitToCart(kit.itemKitId)
+            } else {
+                _uiState.update { it.copy(message = "Barcode '$barcode' tidak ditemukan") }
             }
         }
     }
 
-    fun addItemToCart(itemId: Long, name: String, unitPrice: Double, costPrice: Double) {
+    fun addItemToCart(
+        itemId: Long,
+        name: String,
+        unitPrice: Double,
+        costPrice: Double,
+        taxCategoryId: Long? = null
+    ) {
         viewModelScope.launch {
-            val taxes = container.catalogRepository.getTaxesForItem(itemId)
-                .map { TaxRateInput(it.name, it.percent) }
+            val customerTaxCodeId = _uiState.value.selectedCustomer?.customer?.taxCodeId
+            val effectiveTaxCatId = taxCategoryId ?: container.database.catalogDao().getItemById(itemId)?.taxCategoryId
+            val taxes = container.taxRepository.resolveTaxesForItem(
+                itemId = itemId,
+                itemTaxCategoryId = effectiveTaxCatId,
+                customerTaxCodeId = customerTaxCodeId
+            )
             val defaultDiscount = _uiState.value.selectedCustomer?.customer?.discountPercent ?: 0.0
 
             _uiState.update { state ->
-                val existingIndex = state.cartLines.indexOfFirst { it.itemId == itemId }
+                val existingIndex = state.cartLines.indexOfFirst { it.itemId == itemId && it.itemName == name }
                 val newLines = state.cartLines.toMutableList()
                 if (existingIndex >= 0) {
                     val existing = newLines[existingIndex]
@@ -149,6 +190,35 @@ class PosViewModel(
                     )
                 }
                 state.copy(cartLines = newLines)
+            }
+            recalculate()
+        }
+    }
+
+    fun addItemKitToCart(kitId: Long) {
+        viewModelScope.launch {
+            val customerTaxCodeId = _uiState.value.selectedCustomer?.customer?.taxCodeId
+            val defaultDiscount = _uiState.value.selectedCustomer?.customer?.discountPercent ?: 0.0
+            val expanded = container.itemKitRepository.expandKitToCartLines(
+                kitId = kitId,
+                customerTaxCodeId = customerTaxCodeId,
+                defaultDiscountPercent = defaultDiscount
+            )
+            if (expanded.isEmpty()) {
+                _uiState.update { it.copy(message = "Paket tidak memiliki komponen produk") }
+                return@launch
+            }
+            _uiState.update { state ->
+                val newLines = state.cartLines.toMutableList()
+                for (kitLine in expanded) {
+                    val idx = newLines.indexOfFirst { it.itemId == kitLine.itemId && it.itemName == kitLine.itemName }
+                    if (idx >= 0) {
+                        newLines[idx] = newLines[idx].copy(quantity = newLines[idx].quantity + kitLine.quantity)
+                    } else {
+                        newLines += kitLine
+                    }
+                }
+                state.copy(cartLines = newLines, message = "Paket ditambahkan ke keranjang")
             }
             recalculate()
         }
@@ -181,6 +251,75 @@ class PosViewModel(
     fun addPayment(paymentType: String, amount: Double) {
         if (amount == 0.0) return
         _uiState.update { it.copy(payments = it.payments + PaymentDraft(paymentType, amount)) }
+        recalculate()
+    }
+
+    fun lookupGiftcard(number: String) {
+        viewModelScope.launch {
+            val card = container.giftcardRepository.findByNumber(number)
+            _uiState.update {
+                it.copy(
+                    lookedUpGiftcard = card,
+                    message = if (card == null) "Giftcard '$number' tidak ditemukan" else null
+                )
+            }
+        }
+    }
+
+    fun addGiftcardPayment(number: String, requestedAmount: Double) {
+        viewModelScope.launch {
+            val card = container.giftcardRepository.findByNumber(number)
+            if (card == null) {
+                _uiState.update { it.copy(message = "Giftcard '$number' tidak ditemukan") }
+                return@launch
+            }
+            val amount = requestedAmount.coerceAtMost(card.value)
+            if (amount <= 0.0) {
+                _uiState.update { it.copy(message = "Saldo Giftcard kosong") }
+                return@launch
+            }
+            _uiState.update {
+                it.copy(
+                    payments = it.payments + PaymentDraft(
+                        paymentType = PaymentType.GIFTCARD.code,
+                        amount = amount,
+                        giftcardNumber = card.giftcardNumber
+                    ),
+                    lookedUpGiftcard = null
+                )
+            }
+            recalculate()
+        }
+    }
+
+    fun redeemCustomerPoints(requestedPoints: Double) {
+        val state = _uiState.value
+        val customer = state.selectedCustomer?.customer
+        if (customer == null) {
+            _uiState.update { it.copy(message = "Pilih pelanggan terlebih dahulu untuk tukar poin") }
+            return
+        }
+        val alreadyRedeemed = state.payments.sumOf { it.rewardPointsUsed }
+        val available = (customer.points - alreadyRedeemed).coerceAtLeast(0.0)
+        val result = RewardsCalculator.calculateRedemption(
+            availablePoints = available,
+            requestedPoints = requestedPoints,
+            pointCurrencyValue = rewardPointValue,
+            maxAmountDue = state.totals.amountDue
+        )
+        if (result.currencyValue <= 0.0) {
+            _uiState.update { it.copy(message = "Poin tidak mencukupi atau tagihan sudah lunas") }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                payments = it.payments + PaymentDraft(
+                    paymentType = PaymentType.REWARD_POINTS.code,
+                    amount = result.currencyValue,
+                    rewardPointsUsed = result.pointsUsed
+                )
+            )
+        }
         recalculate()
     }
 
@@ -227,7 +366,8 @@ class PosViewModel(
                     saleStatus = SaleStatus.COMPLETED,
                     saleType = state.saleType,
                     comment = state.comment,
-                    replacingSuspendedSaleId = state.suspendedSaleId
+                    replacingSuspendedSaleId = state.suspendedSaleId,
+                    dinnerTableId = state.selectedTable?.dinnerTableId
                 )
                 container.salesRepository.buildReceiptData(saleId)
             }.fold(
@@ -265,7 +405,8 @@ class PosViewModel(
                     saleStatus = SaleStatus.SUSPENDED,
                     saleType = state.saleType,
                     comment = state.comment,
-                    replacingSuspendedSaleId = state.suspendedSaleId
+                    replacingSuspendedSaleId = state.suspendedSaleId,
+                    dinnerTableId = state.selectedTable?.dinnerTableId
                 )
             }.fold(
                 onSuccess = {
@@ -286,9 +427,20 @@ class PosViewModel(
     fun resumeSuspendedSale(saleId: Long) {
         viewModelScope.launch {
             val detail = container.salesRepository.loadSuspendedSale(saleId) ?: return@launch
+            val customer = detail.sale.customerId?.let { id ->
+                customers.value.firstOrNull { it.customer.personId == id }
+            }
+            val table = detail.sale.dinnerTableId?.let { tid ->
+                dinnerTables.value.firstOrNull { it.dinnerTableId == tid }
+                    ?: container.dinnerTableRepository.getTableById(tid)
+            }
             val restoredLines = detail.items.map { item ->
-                val taxes = container.catalogRepository.getTaxesForItem(item.itemId)
-                    .map { TaxRateInput(it.name, it.percent) }
+                val itemEntity = container.database.catalogDao().getItemById(item.itemId)
+                val taxes = container.taxRepository.resolveTaxesForItem(
+                    itemId = item.itemId,
+                    itemTaxCategoryId = itemEntity?.taxCategoryId,
+                    customerTaxCodeId = customer?.customer?.taxCodeId
+                )
                 CartLineDraft(
                     itemId = item.itemId,
                     itemName = item.itemName,
@@ -300,13 +452,11 @@ class PosViewModel(
                     taxes = taxes
                 )
             }
-            val customer = detail.sale.customerId?.let { id ->
-                customers.value.firstOrNull { it.customer.personId == id }
-            }
             _uiState.update {
                 it.copy(
                     saleType = SaleType.fromCode(detail.sale.saleType),
                     selectedCustomer = customer,
+                    selectedTable = table,
                     cartLines = restoredLines,
                     payments = detail.payments.map { p -> PaymentDraft(p.paymentType, p.paymentAmount) },
                     comment = detail.sale.comment,
