@@ -71,6 +71,13 @@ enum class OsposPermission(val id: String, val moduleId: String, val label: Stri
     DINNER_TABLES("dinner_tables", "dinner_tables", "Meja & Open Tab"),
     KDS("kds", "kds", "Layar Dapur (KDS)"),
     OJOL_ORDERS("ojol_orders", "ojol_orders", "Order Online (Ojol)"),
+    SELF_ORDER("self_order", "self_order", "QR Self-Order & LAN"),
+    WAITING_LIST("waiting_list", "waiting_list", "Antrean / Waiting List"),
+    RESERVATIONS("reservations", "reservations", "Reservasi & CFD"),
+    CULINARY_ANALYTICS("culinary_analytics", "culinary_analytics", "Analitik Kuliner"),
+    PROMOS("promos", "promos", "Promo & Voucher"),
+    STAFF_SHIFTS("staff_shifts", "staff_shifts", "Absensi & Tips Staf"),
+    SECURITY_AUDIT("security_audit", "security_audit", "Keamanan & Audit PIN"),
     MODIFIERS("modifiers", "modifiers", "Modifier & Topping"),
     RECIPES("recipes", "recipes", "Resep & Bahan Baku (BOM)"),
     CUSTOMERS("customers", "customers", "Pelanggan & Reward"),
@@ -290,5 +297,85 @@ enum class TableShape(
     companion object {
         fun fromCode(code: String): TableShape =
             entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: SQUARE
+    }
+}
+
+// ==================== ENTERPRISE v5.0 ENUMS ====================
+
+enum class SelfOrderStatus(val code: String, val label: String) {
+    PENDING_APPROVAL("PENDING_APPROVAL", "Menunggu Konfirmasi"),
+    APPROVED("APPROVED", "Disetujui (Masuk Dapur)"),
+    REJECTED("REJECTED", "Ditolak");
+
+    companion object {
+        fun fromCode(code: String): SelfOrderStatus =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: PENDING_APPROVAL
+    }
+}
+
+enum class WaitingListStatus(val code: String, val label: String) {
+    WAITING("WAITING", "Menunggu"),
+    CALLED("CALLED", "Dipanggil"),
+    SEATED("SEATED", "Sudah Duduk"),
+    CANCELED("CANCELED", "Batal");
+
+    companion object {
+        fun fromCode(code: String): WaitingListStatus =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: WAITING
+    }
+}
+
+enum class MenuEngineeringQuadrant(val code: String, val label: String, val advice: String) {
+    STAR("STAR", "Star (Andalan)", "Pertahankan kualitas & promosikan"),
+    PLOWHORSE("PLOWHORSE", "Plowhorse (Laris)", "Laris tapi margin tipis — cek porsi/harga"),
+    PUZZLE("PUZZLE", "Puzzle (Potensial)", "Margin tinggi — naikkan visibilitas menu"),
+    DOG("DOG", "Dog (Evaluasi)", "Pertimbangkan ganti resep atau hapus")
+}
+
+enum class ReservationStatus(val code: String, val label: String) {
+    CONFIRMED("CONFIRMED", "Terkonfirmasi"),
+    CHECKED_IN("CHECKED_IN", "Check-In"),
+    COMPLETED("COMPLETED", "Selesai"),
+    NO_SHOW("NO_SHOW", "Tidak Hadir"),
+    CANCELED("CANCELED", "Dibatalkan");
+
+    companion object {
+        fun fromCode(code: String): ReservationStatus =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: CONFIRMED
+    }
+}
+
+enum class PromoType(val code: String, val label: String) {
+    HAPPY_HOUR("HAPPY_HOUR", "Happy Hour (Jam Tertentu)"),
+    BUY_X_GET_Y("BUY_X_GET_Y", "Beli X Gratis Y"),
+    MIN_SPEND("MIN_SPEND", "Diskon Min. Belanja"),
+    VOUCHER_CODE("VOUCHER_CODE", "Kode Voucher");
+
+    companion object {
+        fun fromCode(code: String): PromoType =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: HAPPY_HOUR
+    }
+}
+
+enum class ShiftStatus(val code: String, val label: String) {
+    CLOCKED_IN("CLOCKED_IN", "Sedang Bekerja"),
+    CLOCKED_OUT("CLOCKED_OUT", "Selesai Shift");
+
+    companion object {
+        fun fromCode(code: String): ShiftStatus =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: CLOCKED_IN
+    }
+}
+
+enum class SensitiveActionType(val code: String, val label: String) {
+    VOID_ITEM("VOID_ITEM", "Void / Hapus Item"),
+    REFUND_SALE("REFUND_SALE", "Retur / Refund"),
+    MANUAL_DISCOUNT("MANUAL_DISCOUNT", "Diskon Manual > Batas"),
+    PRICE_OVERRIDE("PRICE_OVERRIDE", "Edit Harga Manual"),
+    OPEN_DRAWER("OPEN_DRAWER", "Buka Laci Kas");
+
+    companion object {
+        fun fromCode(code: String): SensitiveActionType =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: VOID_ITEM
     }
 }

@@ -10,7 +10,9 @@ import org.opensourcepos.android.data.preferences.SessionPreferences
 import org.opensourcepos.android.data.remote.OjolApiClient
 import org.opensourcepos.android.data.remote.OkHttpOjolApiClient
 import org.opensourcepos.android.data.remote.OkHttpOsposApiClient
+import org.opensourcepos.android.data.remote.OkHttpQrisStatusApiClient
 import org.opensourcepos.android.data.remote.OsposApiClient
+import org.opensourcepos.android.data.remote.QrisStatusApiClient
 import org.opensourcepos.android.data.repository.AttributeRepository
 import org.opensourcepos.android.data.repository.AuthRepository
 import org.opensourcepos.android.data.repository.BackupRestoreRepository
@@ -47,6 +49,7 @@ class AppContainer(context: Context) {
     val networkPrinter: NetworkEscPosPrinter = NetworkEscPosPrinter()
     val apiClient: OsposApiClient = OkHttpOsposApiClient()
     val ojolApiClient: OjolApiClient = OkHttpOjolApiClient()
+    val qrisStatusApiClient: QrisStatusApiClient = OkHttpQrisStatusApiClient()
 
     // Phase 1 Repositories
     val authRepository: AuthRepository = AuthRepository(database)
@@ -104,5 +107,45 @@ class AppContainer(context: Context) {
         kdsRepository = kdsRepository,
         salesRepository = salesRepository,
         printerRouter = printerRouter
+    )
+
+    // Enterprise Culinary v5.0 (Self-Order, Waiting List, Analytics, Reservations, CFD, Promos, Shifts, Security, Waiter LAN)
+    val customerDisplayStateHolder = org.opensourcepos.android.data.hardware.CustomerDisplayStateHolder()
+    val waiterLanStateManager = org.opensourcepos.android.data.remote.WaiterLanStateManager()
+    val waiterLanApiClient: org.opensourcepos.android.data.remote.WaiterLanApiClient =
+        org.opensourcepos.android.data.remote.OkHttpWaiterLanApiClient()
+
+    val selfOrderRepository = org.opensourcepos.android.data.repository.SelfOrderRepository(
+        db = database,
+        configRepository = configRepository,
+        dinnerTableRepository = dinnerTableRepository,
+        salesRepository = salesRepository,
+        kdsRepository = kdsRepository,
+        printerRouter = printerRouter
+    )
+    val waitingListRepository = org.opensourcepos.android.data.repository.WaitingListRepository(
+        db = database,
+        dinnerTableRepository = dinnerTableRepository
+    )
+    val culinaryAnalyticsRepository = org.opensourcepos.android.data.repository.CulinaryAnalyticsRepository(database)
+    val reservationRepository = org.opensourcepos.android.data.repository.ReservationRepository(
+        db = database,
+        dinnerTableRepository = dinnerTableRepository
+    )
+    val promoRepository = org.opensourcepos.android.data.repository.PromoRepository(database)
+    val staffShiftRepository = org.opensourcepos.android.data.repository.StaffShiftRepository(database)
+    val securityRepository = org.opensourcepos.android.data.repository.SecurityRepository(database, configRepository)
+
+    val localSelfOrderHttpServer = org.opensourcepos.android.data.remote.LocalSelfOrderHttpServer(
+        db = database,
+        configRepository = configRepository,
+        authRepository = authRepository,
+        dinnerTableRepository = dinnerTableRepository,
+        salesRepository = salesRepository,
+        kdsRepository = kdsRepository,
+        selfOrderRepository = selfOrderRepository,
+        culinaryAnalyticsRepository = culinaryAnalyticsRepository,
+        customerDisplayStateHolder = customerDisplayStateHolder,
+        waiterLanStateManager = waiterLanStateManager
     )
 }

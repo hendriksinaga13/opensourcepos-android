@@ -562,4 +562,177 @@ object OsposMigrations {
             db.execSQL("ALTER TABLE ospos_items ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
         }
     }
+
+    val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // 1. Product photos column on ospos_items
+            db.execSQL("ALTER TABLE ospos_items ADD COLUMN image_path TEXT NOT NULL DEFAULT ''")
+
+            // 2. QR Self-Order tables
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_self_orders` (
+                    `self_order_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `table_id` INTEGER NOT NULL,
+                    `table_name` TEXT NOT NULL,
+                    `customer_name` TEXT NOT NULL,
+                    `order_note` TEXT NOT NULL,
+                    `status` TEXT NOT NULL,
+                    `subtotal` REAL NOT NULL,
+                    `linked_sale_id` INTEGER,
+                    `created_at` INTEGER NOT NULL,
+                    `updated_at` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_self_orders_table_id` ON `ospos_self_orders` (`table_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_self_orders_status` ON `ospos_self_orders` (`status`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_self_orders_created_at` ON `ospos_self_orders` (`created_at`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_self_order_items` (
+                    `self_order_item_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `self_order_id` INTEGER NOT NULL,
+                    `item_id` INTEGER NOT NULL,
+                    `item_name` TEXT NOT NULL,
+                    `quantity` REAL NOT NULL,
+                    `unit_price` REAL NOT NULL,
+                    `item_note` TEXT NOT NULL,
+                    `kitchen_station` TEXT NOT NULL,
+                    FOREIGN KEY(`self_order_id`) REFERENCES `ospos_self_orders`(`self_order_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_self_order_items_self_order_id` ON `ospos_self_order_items` (`self_order_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_self_order_items_item_id` ON `ospos_self_order_items` (`item_id`)")
+
+            // 3. Waiting List
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_waiting_list` (
+                    `waitlist_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `queue_code` TEXT NOT NULL,
+                    `guest_name` TEXT NOT NULL,
+                    `phone_number` TEXT NOT NULL,
+                    `party_size` INTEGER NOT NULL,
+                    `preferred_area` TEXT NOT NULL,
+                    `note` TEXT NOT NULL,
+                    `status` TEXT NOT NULL,
+                    `assigned_table_id` INTEGER,
+                    `created_at` INTEGER NOT NULL,
+                    `updated_at` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_waiting_list_status` ON `ospos_waiting_list` (`status`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_waiting_list_created_at` ON `ospos_waiting_list` (`created_at`)")
+
+            // 4. Table Reservations
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_table_reservations` (
+                    `reservation_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `table_id` INTEGER NOT NULL,
+                    `table_name` TEXT NOT NULL,
+                    `guest_name` TEXT NOT NULL,
+                    `phone_number` TEXT NOT NULL,
+                    `party_size` INTEGER NOT NULL,
+                    `reservation_time` INTEGER NOT NULL,
+                    `duration_minutes` INTEGER NOT NULL,
+                    `deposit_amount` REAL NOT NULL,
+                    `deposit_payment_type` TEXT NOT NULL,
+                    `status` TEXT NOT NULL,
+                    `note` TEXT NOT NULL,
+                    `created_at` INTEGER NOT NULL,
+                    `updated_at` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_table_reservations_table_id` ON `ospos_table_reservations` (`table_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_table_reservations_reservation_time` ON `ospos_table_reservations` (`reservation_time`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_table_reservations_status` ON `ospos_table_reservations` (`status`)")
+
+            // 5. Promo Rules
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_promo_rules` (
+                    `promo_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `promo_type` TEXT NOT NULL,
+                    `voucher_code` TEXT NOT NULL,
+                    `discount_percent` REAL NOT NULL,
+                    `discount_amount` REAL NOT NULL,
+                    `min_spend` REAL NOT NULL,
+                    `start_hour` INTEGER NOT NULL,
+                    `end_hour` INTEGER NOT NULL,
+                    `buy_qty` INTEGER NOT NULL,
+                    `free_qty` INTEGER NOT NULL,
+                    `target_category` TEXT NOT NULL,
+                    `active` INTEGER NOT NULL,
+                    `deleted` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_promo_rules_voucher_code` ON `ospos_promo_rules` (`voucher_code`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_promo_rules_active` ON `ospos_promo_rules` (`active`)")
+
+            // 6. Staff Shifts & Tips
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_staff_shifts` (
+                    `shift_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `employee_id` INTEGER NOT NULL,
+                    `employee_name` TEXT NOT NULL,
+                    `clock_in` INTEGER NOT NULL,
+                    `clock_out` INTEGER,
+                    `duration_minutes` INTEGER NOT NULL,
+                    `tips_share` REAL NOT NULL,
+                    `note` TEXT NOT NULL,
+                    `status` TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_staff_shifts_employee_id` ON `ospos_staff_shifts` (`employee_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_staff_shifts_status` ON `ospos_staff_shifts` (`status`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_staff_shifts_clock_in` ON `ospos_staff_shifts` (`clock_in`)")
+
+            // 7. One-Time PINs & Security Audit Logs
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_one_time_pins` (
+                    `pin_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `pin_hash` TEXT NOT NULL,
+                    `pin_preview` TEXT NOT NULL,
+                    `pin_type` TEXT NOT NULL,
+                    `used` INTEGER NOT NULL,
+                    `used_by_employee_name` TEXT NOT NULL,
+                    `used_for_action` TEXT NOT NULL,
+                    `created_at` INTEGER NOT NULL,
+                    `used_at` INTEGER
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ospos_one_time_pins_pin_hash` ON `ospos_one_time_pins` (`pin_hash`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_one_time_pins_used` ON `ospos_one_time_pins` (`used`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_security_audit_logs` (
+                    `log_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `action_type` TEXT NOT NULL,
+                    `employee_id` INTEGER NOT NULL,
+                    `employee_name` TEXT NOT NULL,
+                    `reason` TEXT NOT NULL,
+                    `amount_affected` REAL NOT NULL,
+                    `approval_method` TEXT NOT NULL,
+                    `reference_note` TEXT NOT NULL,
+                    `created_at` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_security_audit_logs_action_type` ON `ospos_security_audit_logs` (`action_type`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_security_audit_logs_created_at` ON `ospos_security_audit_logs` (`created_at`)")
+        }
+    }
 }

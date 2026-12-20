@@ -187,6 +187,87 @@ class PosViewModel(
         _uiState.update { it.copy(selectedTable = table) }
     }
 
+    val billRequests = container.waiterLanStateManager.billRequests
+
+    fun dismissBillRequest(tableId: Long) {
+        container.waiterLanStateManager.dismissBillRequest(tableId)
+    }
+
+    fun applyReservationCheckIn(
+        table: DinnerTableEntity?,
+        reservation: org.opensourcepos.android.data.local.entity.TableReservationEntity
+    ) {
+        _uiState.update { state ->
+            val withDp = if (reservation.depositAmount > 0.0) {
+                state.payments + PaymentDraft("DP Reservasi", reservation.depositAmount)
+            } else {
+                state.payments
+            }
+            state.copy(
+                orderType = org.opensourcepos.android.domain.model.OrderType.DINE_IN,
+                selectedTable = table,
+                payments = withDp,
+                comment = "Reservasi ${reservation.guestName} (${reservation.partySize} org)".trim(),
+                message = if (reservation.depositAmount > 0.0) {
+                    "Check-In ${reservation.guestName}: DP otomatis diterapkan!"
+                } else {
+                    "Check-In ${reservation.guestName} di ${reservation.tableName}"
+                }
+            )
+        }
+        recalculate()
+    }
+
+    fun syncCfdSnapshot(companyName: String, currencySymbol: String) {
+        val s = _uiState.value
+        container.customerDisplayStateHolder.updateCart(
+            org.opensourcepos.android.data.hardware.CustomerDisplaySnapshot(
+                companyName = companyName,
+                currencySymbol = currencySymbol,
+                tableName = s.selectedTable?.name,
+                orderTypeLabel = s.orderType.label,
+                items = s.cartLines.map { l ->
+                    org.opensourcepos.android.data.hardware.CustomerDisplayLineItem(
+                        name = l.itemName,
+                        quantity = l.quantity,
+                        unitPrice = l.unitPrice,
+                        lineTotal = l.unitPrice * l.quantity,
+                        modifiersSummary = l.modifiersSummary
+                    )
+                },
+                subtotal = s.totals.subtotal,
+                totalDiscount = s.totals.totalDiscount,
+                serviceCharge = s.serviceChargeAmount,
+                totalTax = s.totals.totalTax,
+                grandTotal = s.totals.grandTotal,
+                totalPaid = s.totals.totalPaid,
+                changeDue = s.totals.changeDue
+            )
+        )
+    }
+
+    fun verifySecurityPin(
+        pinCode: String,
+        actionType: org.opensourcepos.android.domain.model.SensitiveActionType,
+        employeeId: Long,
+        employeeName: String,
+        reason: String,
+        amountAffected: Double,
+        onResult: (Result<String>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = container.securityRepository.verifyAndConsumePin(
+                inputCode = pinCode,
+                actionType = actionType,
+                employeeId = employeeId,
+                employeeName = employeeName,
+                reason = reason,
+                amountAffected = amountAffected
+            )
+            onResult(res)
+        }
+    }
+
     fun selectCustomer(customer: CustomerWithPerson?) {
         viewModelScope.launch {
             val defaultDiscount = customer?.customer?.discountPercent ?: 0.0

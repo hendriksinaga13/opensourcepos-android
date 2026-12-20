@@ -439,7 +439,7 @@ class Phase2WorkflowAndMigrationTest {
         rawDb.execSQL("INSERT INTO ospos_items (item_id, name, category, item_number, description, cost_price, unit_price, reorder_level, receiving_quantity, deleted) VALUES (99, 'Legacy V1 Kopi', 'Minuman', 'V1-99', 'From v1', 10000.0, 20000.0, 2.0, 1.0, 0)")
         rawDb.close()
 
-        // Open with Room v7 + MIGRATION_1_2 .. MIGRATION_6_7 (Room validates full schema!)
+        // Open with Room v8 + MIGRATION_1_2 .. MIGRATION_7_8 (Room validates full schema!)
         val migratedDb = Room.databaseBuilder(context, OsposDatabase::class.java, dbName)
             .addMigrations(
                 OsposMigrations.MIGRATION_1_2,
@@ -447,7 +447,8 @@ class Phase2WorkflowAndMigrationTest {
                 OsposMigrations.MIGRATION_3_4,
                 OsposMigrations.MIGRATION_4_5,
                 OsposMigrations.MIGRATION_5_6,
-                OsposMigrations.MIGRATION_6_7
+                OsposMigrations.MIGRATION_6_7,
+                OsposMigrations.MIGRATION_7_8
             )
             .allowMainThreadQueries()
             .build()
@@ -463,6 +464,17 @@ class Phase2WorkflowAndMigrationTest {
             val updatedLegacy = migratedDb.catalogDao().getItemById(99L)!!
             assertEquals(1, updatedLegacy.isFavorite)
             assertEquals(5, updatedLegacy.sortOrder)
+
+            // Verify v8 tables are writable after v7 -> v8 migration
+            val promoId = migratedDb.promoDao().upsertPromo(
+                org.opensourcepos.android.data.local.entity.PromoRuleEntity(
+                    name = "Migrasi Promo",
+                    promoType = "VOUCHER_CODE",
+                    voucherCode = "MIG10",
+                    discountAmount = 10_000.0
+                )
+            )
+            assertTrue(promoId > 0L)
 
             // Verify Phase 2 & v6 Floor Plan table columns are writable after migration
             val tableId = migratedDb.dinnerTableDao().insertTable(

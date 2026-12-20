@@ -14,8 +14,8 @@ android {
         applicationId = "org.opensourcepos.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "4.3.0-pos-grid"
+        versionCode = 9
+        versionName = "5.0.0-culinary-enterprise"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

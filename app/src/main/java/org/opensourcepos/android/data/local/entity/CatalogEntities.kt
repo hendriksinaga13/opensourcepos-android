@@ -109,7 +109,9 @@ data class ItemEntity(
     @ColumnInfo(name = "is_favorite")
     val isFavorite: Int = 0, // 0=Biasa, 1=Favorit
     @ColumnInfo(name = "sort_order")
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    @ColumnInfo(name = "image_path")
+    val imagePath: String = ""
 )
 
 @Entity(
