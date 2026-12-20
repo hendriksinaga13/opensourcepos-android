@@ -19,13 +19,23 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.MoveToInbox
+import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TableRestaurant
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -77,13 +87,23 @@ fun DashboardScreen(
     val modules = listOf(
         ModuleTile("Kasir / Sales", Routes.POS, Icons.Default.PointOfSale, OsposPermission.SALES),
         ModuleTile("Produk & Stok", Routes.ITEMS, Icons.Default.Inventory2, OsposPermission.ITEMS),
+        ModuleTile("Paket Produk", Routes.ITEM_KITS, Icons.Default.Inventory, OsposPermission.ITEM_KITS),
+        ModuleTile("Atribut", Routes.ATTRIBUTES, Icons.Default.Tune, OsposPermission.ATTRIBUTES),
+        ModuleTile("Pajak Multi-Tier", Routes.TAXES, Icons.Default.Percent, OsposPermission.TAXES),
+        ModuleTile("Giftcards", Routes.GIFTCARDS, Icons.Default.CardGiftcard, OsposPermission.GIFTCARDS),
+        ModuleTile("Meja / Tables", Routes.DINNER_TABLES, Icons.Default.TableRestaurant, OsposPermission.DINNER_TABLES),
         ModuleTile("Pelanggan", Routes.CUSTOMERS, Icons.Default.Groups, OsposPermission.CUSTOMERS),
         ModuleTile("Pemasok", Routes.SUPPLIERS, Icons.Default.LocalShipping, OsposPermission.SUPPLIERS),
         ModuleTile("Penerimaan", Routes.RECEIVINGS, Icons.Default.MoveToInbox, OsposPermission.RECEIVINGS),
+        ModuleTile("Transfer Stok", Routes.STOCK_TRANSFERS, Icons.Default.SwapHoriz, OsposPermission.STOCK_TRANSFERS),
+        ModuleTile("Stock Opname", Routes.STOCK_OPNAME, Icons.Default.FactCheck, OsposPermission.STOCK_OPNAME),
+        ModuleTile("Piutang Tempo", Routes.RECEIVABLES, Icons.Default.RequestQuote, OsposPermission.RECEIVABLES),
         ModuleTile("Pengeluaran", Routes.EXPENSES, Icons.AutoMirrored.Filled.ReceiptLong, OsposPermission.EXPENSES),
         ModuleTile("Cashup / Shift", Routes.CASHUP, Icons.Default.AccountBalanceWallet, OsposPermission.CASHUPS),
         ModuleTile("Laporan", Routes.REPORTS, Icons.Default.Assessment, OsposPermission.REPORTS),
         ModuleTile("Karyawan", Routes.EMPLOYEES, Icons.Default.Badge, OsposPermission.EMPLOYEES),
+        ModuleTile("Sinkronisasi", Routes.SYNC, Icons.Default.CloudSync, OsposPermission.SYNC),
+        ModuleTile("Backup & Export", Routes.BACKUP_EXPORT, Icons.Default.Backup, OsposPermission.BACKUP_EXPORT),
         ModuleTile("Konfigurasi", Routes.CONFIG, Icons.Default.Settings, OsposPermission.CONFIG)
     ).filter { user.hasPermission(it.permission) }
 

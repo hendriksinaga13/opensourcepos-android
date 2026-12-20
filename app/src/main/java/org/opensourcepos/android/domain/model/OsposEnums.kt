@@ -46,7 +46,9 @@ enum class PaymentType(val code: String, val label: String) {
     CREDIT_CARD("Credit Card", "Kartu Kredit"),
     TRANSFER_QRIS("Transfer/QRIS", "Transfer / QRIS"),
     CHECK("Check", "Cek"),
-    DUE("Due", "Tempo / Hutang");
+    DUE("Due", "Tempo / Hutang"),
+    GIFTCARD("Gift Card", "Giftcard"),
+    REWARD_POINTS("Reward Points", "Poin Reward");
 
     companion object {
         fun fromCode(code: String): PaymentType =
@@ -62,16 +64,119 @@ enum class ReceivingMode(val code: String, val label: String) {
 enum class OsposPermission(val id: String, val moduleId: String, val label: String) {
     SALES("sales", "sales", "Kasir / Penjualan"),
     ITEMS("items", "items", "Master Produk & Stok"),
-    CUSTOMERS("customers", "customers", "Pelanggan"),
+    ITEM_KITS("item_kits", "item_kits", "Paket Produk (Item Kits)"),
+    ATTRIBUTES("attributes", "attributes", "Atribut Dinamis"),
+    TAXES("taxes", "taxes", "Pajak Multi-Tier"),
+    GIFTCARDS("giftcards", "giftcards", "Giftcard"),
+    DINNER_TABLES("dinner_tables", "dinner_tables", "Meja / Dinner Tables"),
+    CUSTOMERS("customers", "customers", "Pelanggan & Reward"),
     SUPPLIERS("suppliers", "suppliers", "Pemasok"),
     RECEIVINGS("receivings", "receivings", "Penerimaan Barang"),
+    STOCK_TRANSFERS("stock_transfers", "stock_transfers", "Transfer Stok"),
+    STOCK_OPNAME("stock_opname", "stock_opname", "Stock Opname"),
+    RECEIVABLES("receivables", "receivables", "Piutang Tempo (AR)"),
     EXPENSES("expenses", "expenses", "Pengeluaran"),
     CASHUPS("cashups", "cashups", "Cashup / Shift"),
     REPORTS("reports", "reports", "Laporan"),
     EMPLOYEES("employees", "employees", "Karyawan & Akses"),
+    SYNC("sync", "sync", "Sinkronisasi Server"),
+    BACKUP_EXPORT("backup_export", "backup_export", "Backup & Export"),
     CONFIG("config", "config", "Konfigurasi Toko");
 
     companion object {
         fun fromId(id: String): OsposPermission? = entries.firstOrNull { it.id == id }
+    }
+}
+
+enum class KitPriceOption(val code: Int, val label: String) {
+    KIT_AND_ITEMS(0, "Harga Kit + Komponen"),
+    KIT_ONLY(1, "Harga Kit Saja"),
+    ITEMS_ONLY(2, "Harga Komponen Saja");
+
+    companion object {
+        fun fromCode(code: Int): KitPriceOption = entries.firstOrNull { it.code == code } ?: KIT_ONLY
+    }
+}
+
+enum class AttributeType(val code: String, val label: String) {
+    TEXT("TEXT", "Teks"),
+    DROPDOWN("DROPDOWN", "Pilihan (Dropdown)"),
+    DECIMAL("DECIMAL", "Angka Desimal"),
+    DATE("DATE", "Tanggal"),
+    CHECKBOX("CHECKBOX", "Ya / Tidak");
+
+    companion object {
+        fun fromCode(code: String): AttributeType =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: TEXT
+    }
+}
+
+enum class TaxRoundingCode(val code: Int, val label: String) {
+    HALF_UP(1, "Half Up (Standar)"),
+    HALF_DOWN(2, "Half Down"),
+    HALF_EVEN(3, "Half Even (Banker's)"),
+    HALF_ODD(4, "Half Odd");
+
+    companion object {
+        fun fromCode(code: Int): TaxRoundingCode = entries.firstOrNull { it.code == code } ?: HALF_UP
+    }
+}
+
+enum class DinnerTableStatus(val code: Int, val label: String) {
+    AVAILABLE(0, "Tersedia"),
+    OCCUPIED(1, "Terisi");
+
+    companion object {
+        fun fromCode(code: Int): DinnerTableStatus = entries.firstOrNull { it.code == code } ?: AVAILABLE
+    }
+}
+
+enum class SyncQueueStatus(val code: Int, val label: String) {
+    PENDING(0, "Menunggu"),
+    SYNCED(1, "Tersinkron"),
+    FAILED(2, "Gagal");
+
+    companion object {
+        fun fromCode(code: Int): SyncQueueStatus = entries.firstOrNull { it.code == code } ?: PENDING
+    }
+}
+
+enum class TransferStatus(val code: Int, val label: String) {
+    IN_TRANSIT(0, "Dalam Perjalanan"),
+    RECEIVED(1, "Diterima"),
+    CANCELED(2, "Dibatalkan");
+
+    companion object {
+        fun fromCode(code: Int): TransferStatus = entries.firstOrNull { it.code == code } ?: IN_TRANSIT
+    }
+}
+
+enum class OpnameStatus(val code: Int, val label: String) {
+    DRAFT(0, "Draft"),
+    FINALIZED(1, "Selesai");
+
+    companion object {
+        fun fromCode(code: Int): OpnameStatus = entries.firstOrNull { it.code == code } ?: DRAFT
+    }
+}
+
+enum class ReceivableStatus(val code: Int, val label: String) {
+    UNPAID(0, "Belum Lunas"),
+    PARTIAL(1, "Cicilan"),
+    PAID(2, "Lunas");
+
+    companion object {
+        fun fromCode(code: Int): ReceivableStatus = entries.firstOrNull { it.code == code } ?: UNPAID
+    }
+}
+
+enum class PrinterConnectionType(val code: String, val label: String) {
+    NONE("NONE", "Tidak Aktif"),
+    BLUETOOTH("BLUETOOTH", "Bluetooth"),
+    NETWORK_TCP("NETWORK_TCP", "Network TCP/IP");
+
+    companion object {
+        fun fromCode(code: String): PrinterConnectionType =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: BLUETOOTH
     }
 }

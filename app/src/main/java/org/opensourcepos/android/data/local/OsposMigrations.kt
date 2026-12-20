@@ -1,0 +1,389 @@
+package org.opensourcepos.android.data.local
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+object OsposMigrations {
+
+    val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // 1. Extend existing Phase 1 tables safely
+            db.execSQL("ALTER TABLE ospos_items ADD COLUMN tax_category_id INTEGER")
+            db.execSQL("ALTER TABLE ospos_customers ADD COLUMN points REAL NOT NULL DEFAULT 0.0")
+            db.execSQL("ALTER TABLE ospos_customers ADD COLUMN tax_code_id INTEGER")
+            db.execSQL("ALTER TABLE ospos_customers ADD COLUMN package_id INTEGER")
+            db.execSQL("ALTER TABLE ospos_sales ADD COLUMN dinner_table_id INTEGER")
+            db.execSQL("ALTER TABLE ospos_sales ADD COLUMN reward_points_earned REAL NOT NULL DEFAULT 0.0")
+            db.execSQL("ALTER TABLE ospos_sales ADD COLUMN reward_points_redeemed REAL NOT NULL DEFAULT 0.0")
+            db.execSQL("ALTER TABLE ospos_sales ADD COLUMN sync_status INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE ospos_sales ADD COLUMN remote_id TEXT")
+
+            // 2. Item Kits
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_item_kits` (
+                    `item_kit_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `item_kit_number` TEXT,
+                    `name` TEXT NOT NULL,
+                    `description` TEXT NOT NULL,
+                    `price_option` INTEGER NOT NULL,
+                    `kit_discount` REAL NOT NULL,
+                    `kit_discount_type` INTEGER NOT NULL,
+                    `unit_price` REAL NOT NULL,
+                    `deleted` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_item_kits_item_kit_number` ON `ospos_item_kits` (`item_kit_number`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_item_kit_items` (
+                    `item_kit_id` INTEGER NOT NULL,
+                    `item_id` INTEGER NOT NULL,
+                    `quantity` REAL NOT NULL,
+                    `kit_sequence` INTEGER NOT NULL,
+                    PRIMARY KEY(`item_kit_id`, `item_id`),
+                    FOREIGN KEY(`item_kit_id`) REFERENCES `ospos_item_kits`(`item_kit_id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(`item_id`) REFERENCES `ospos_items`(`item_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_item_kit_items_item_kit_id` ON `ospos_item_kit_items` (`item_kit_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_item_kit_items_item_id` ON `ospos_item_kit_items` (`item_id`)")
+
+            // 3. Dynamic Attributes
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_attribute_definitions` (
+                    `definition_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `definition_name` TEXT NOT NULL,
+                    `definition_type` TEXT NOT NULL,
+                    `definition_unit` TEXT NOT NULL,
+                    `definition_flags` INTEGER NOT NULL,
+                    `deleted` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_attribute_values` (
+                    `attribute_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `definition_id` INTEGER NOT NULL,
+                    `attribute_value` TEXT NOT NULL,
+                    FOREIGN KEY(`definition_id`) REFERENCES `ospos_attribute_definitions`(`definition_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_attribute_values_definition_id` ON `ospos_attribute_values` (`definition_id`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_attribute_links` (
+                    `link_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `attribute_id` INTEGER NOT NULL,
+                    `definition_id` INTEGER NOT NULL,
+                    `item_id` INTEGER,
+                    `sale_id` INTEGER,
+                    `receiving_id` INTEGER,
+                    FOREIGN KEY(`definition_id`) REFERENCES `ospos_attribute_definitions`(`definition_id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(`attribute_id`) REFERENCES `ospos_attribute_values`(`attribute_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_attribute_links_definition_id` ON `ospos_attribute_links` (`definition_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_attribute_links_attribute_id` ON `ospos_attribute_links` (`attribute_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_attribute_links_item_id` ON `ospos_attribute_links` (`item_id`)")
+
+            // 4. Multi-Tier Tax / VAT / GST
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_tax_categories` (
+                    `tax_category_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `tax_category` TEXT NOT NULL,
+                    `tax_group_sequence` INTEGER NOT NULL,
+                    `deleted` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_tax_jurisdictions` (
+                    `jurisdiction_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `jurisdiction_name` TEXT NOT NULL,
+                    `tax_group` TEXT NOT NULL,
+                    `tax_type` INTEGER NOT NULL,
+                    `reporting_authority` TEXT NOT NULL,
+                    `tax_group_sequence` INTEGER NOT NULL,
+                    `cascade_sequence` INTEGER NOT NULL,
+                    `deleted` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_tax_codes` (
+                    `tax_code_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `tax_code` TEXT NOT NULL,
+                    `tax_code_name` TEXT NOT NULL,
+                    `city` TEXT NOT NULL,
+                    `state` TEXT NOT NULL,
+                    `deleted` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ospos_tax_codes_tax_code` ON `ospos_tax_codes` (`tax_code`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_tax_rates` (
+                    `tax_rate_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `rate_tax_code_id` INTEGER NOT NULL,
+                    `rate_tax_category_id` INTEGER NOT NULL,
+                    `rate_jurisdiction_id` INTEGER NOT NULL,
+                    `tax_rate` REAL NOT NULL,
+                    `tax_rounding_code` INTEGER NOT NULL,
+                    FOREIGN KEY(`rate_tax_code_id`) REFERENCES `ospos_tax_codes`(`tax_code_id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(`rate_tax_category_id`) REFERENCES `ospos_tax_categories`(`tax_category_id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(`rate_jurisdiction_id`) REFERENCES `ospos_tax_jurisdictions`(`jurisdiction_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_tax_rates_rate_tax_code_id` ON `ospos_tax_rates` (`rate_tax_code_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_tax_rates_rate_tax_category_id` ON `ospos_tax_rates` (`rate_tax_category_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_tax_rates_rate_jurisdiction_id` ON `ospos_tax_rates` (`rate_jurisdiction_id`)")
+
+            // 5. Giftcards
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_giftcards` (
+                    `giftcard_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `record_time` INTEGER NOT NULL,
+                    `giftcard_number` TEXT NOT NULL,
+                    `value` REAL NOT NULL,
+                    `deleted` INTEGER NOT NULL,
+                    `person_id` INTEGER
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ospos_giftcards_giftcard_number` ON `ospos_giftcards` (`giftcard_number`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_giftcard_transactions` (
+                    `trans_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `giftcard_id` INTEGER NOT NULL,
+                    `sale_id` INTEGER,
+                    `amount_delta` REAL NOT NULL,
+                    `balance_after` REAL NOT NULL,
+                    `trans_time` INTEGER NOT NULL,
+                    `note` TEXT NOT NULL,
+                    FOREIGN KEY(`giftcard_id`) REFERENCES `ospos_giftcards`(`giftcard_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_giftcard_transactions_giftcard_id` ON `ospos_giftcard_transactions` (`giftcard_id`)")
+
+            // 6. Customer Rewards
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_customers_packages` (
+                    `package_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `package_name` TEXT NOT NULL,
+                    `points_percent` REAL NOT NULL,
+                    `deleted` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_customers_points` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `person_id` INTEGER NOT NULL,
+                    `package_id` INTEGER,
+                    `sale_id` INTEGER,
+                    `points_earned` REAL NOT NULL,
+                    `record_time` INTEGER NOT NULL,
+                    `note` TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_customers_points_person_id` ON `ospos_customers_points` (`person_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_customers_points_sale_id` ON `ospos_customers_points` (`sale_id`)")
+
+            // 7. Dinner Tables
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_dinner_tables` (
+                    `dinner_table_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `status` INTEGER NOT NULL,
+                    `deleted` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+
+            // 8. Sync Outbox Queue
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_sync_queue` (
+                    `queue_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `entity_type` TEXT NOT NULL,
+                    `entity_id` INTEGER NOT NULL,
+                    `operation` TEXT NOT NULL,
+                    `payload_json` TEXT NOT NULL,
+                    `status` INTEGER NOT NULL,
+                    `retry_count` INTEGER NOT NULL,
+                    `last_error` TEXT,
+                    `created_at` INTEGER NOT NULL,
+                    `updated_at` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_sync_queue_status` ON `ospos_sync_queue` (`status`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_sync_queue_entity_type_entity_id` ON `ospos_sync_queue` (`entity_type`, `entity_id`)")
+        }
+    }
+
+    val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // 1. Stock Transfers
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_stock_transfers` (
+                    `transfer_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `from_location_id` INTEGER NOT NULL,
+                    `to_location_id` INTEGER NOT NULL,
+                    `employee_id` INTEGER NOT NULL,
+                    `received_by_employee_id` INTEGER,
+                    `status` INTEGER NOT NULL,
+                    `created_at` INTEGER NOT NULL,
+                    `completed_at` INTEGER,
+                    `note` TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_stock_transfers_from_location_id` ON `ospos_stock_transfers` (`from_location_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_stock_transfers_to_location_id` ON `ospos_stock_transfers` (`to_location_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_stock_transfers_status` ON `ospos_stock_transfers` (`status`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_stock_transfer_items` (
+                    `transfer_id` INTEGER NOT NULL,
+                    `item_id` INTEGER NOT NULL,
+                    `item_name` TEXT NOT NULL,
+                    `quantity` REAL NOT NULL,
+                    PRIMARY KEY(`transfer_id`, `item_id`),
+                    FOREIGN KEY(`transfer_id`) REFERENCES `ospos_stock_transfers`(`transfer_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_stock_transfer_items_transfer_id` ON `ospos_stock_transfer_items` (`transfer_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_stock_transfer_items_item_id` ON `ospos_stock_transfer_items` (`item_id`)")
+
+            // 2. Stock Opnames
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_stock_opnames` (
+                    `opname_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `location_id` INTEGER NOT NULL,
+                    `employee_id` INTEGER NOT NULL,
+                    `status` INTEGER NOT NULL,
+                    `created_at` INTEGER NOT NULL,
+                    `finalized_at` INTEGER,
+                    `note` TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_stock_opnames_location_id` ON `ospos_stock_opnames` (`location_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_stock_opnames_status` ON `ospos_stock_opnames` (`status`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_stock_opname_items` (
+                    `opname_id` INTEGER NOT NULL,
+                    `item_id` INTEGER NOT NULL,
+                    `item_name` TEXT NOT NULL,
+                    `system_quantity` REAL NOT NULL,
+                    `counted_quantity` REAL NOT NULL,
+                    `variance` REAL NOT NULL,
+                    PRIMARY KEY(`opname_id`, `item_id`),
+                    FOREIGN KEY(`opname_id`) REFERENCES `ospos_stock_opnames`(`opname_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_stock_opname_items_opname_id` ON `ospos_stock_opname_items` (`opname_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_stock_opname_items_item_id` ON `ospos_stock_opname_items` (`item_id`)")
+
+            // 3. Accounts Receivable
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_receivables` (
+                    `receivable_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `sale_id` INTEGER NOT NULL,
+                    `customer_id` INTEGER,
+                    `invoice_number` TEXT NOT NULL,
+                    `total_amount` REAL NOT NULL,
+                    `paid_amount` REAL NOT NULL,
+                    `remaining_amount` REAL NOT NULL,
+                    `status` INTEGER NOT NULL,
+                    `due_date` INTEGER,
+                    `created_at` INTEGER NOT NULL,
+                    `updated_at` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ospos_receivables_sale_id` ON `ospos_receivables` (`sale_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_receivables_customer_id` ON `ospos_receivables` (`customer_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_receivables_status` ON `ospos_receivables` (`status`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_receivable_payments` (
+                    `payment_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `receivable_id` INTEGER NOT NULL,
+                    `amount` REAL NOT NULL,
+                    `payment_type` TEXT NOT NULL,
+                    `employee_id` INTEGER NOT NULL,
+                    `payment_time` INTEGER NOT NULL,
+                    `note` TEXT NOT NULL,
+                    FOREIGN KEY(`receivable_id`) REFERENCES `ospos_receivables`(`receivable_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_receivable_payments_receivable_id` ON `ospos_receivable_payments` (`receivable_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_receivable_payments_payment_time` ON `ospos_receivable_payments` (`payment_time`)")
+
+            // 4. Kitchen Order Tickets (KOT)
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_kot_tickets` (
+                    `kot_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `sale_id` INTEGER,
+                    `dinner_table_name` TEXT,
+                    `cashier_name` TEXT NOT NULL,
+                    `printed_at` INTEGER NOT NULL,
+                    `note` TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_kot_tickets_sale_id` ON `ospos_kot_tickets` (`sale_id`)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `ospos_kot_items` (
+                    `kot_item_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `kot_id` INTEGER NOT NULL,
+                    `item_id` INTEGER NOT NULL,
+                    `item_name` TEXT NOT NULL,
+                    `quantity_printed` REAL NOT NULL,
+                    FOREIGN KEY(`kot_id`) REFERENCES `ospos_kot_tickets`(`kot_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_kot_items_kot_id` ON `ospos_kot_items` (`kot_id`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ospos_kot_items_item_id` ON `ospos_kot_items` (`item_id`)")
+        }
+    }
+}

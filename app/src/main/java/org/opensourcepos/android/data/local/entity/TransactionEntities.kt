@@ -40,7 +40,17 @@ data class SaleEntity(
     @ColumnInfo(name = "total_tax")
     val totalTax: Double = 0.0,
     @ColumnInfo(name = "grand_total")
-    val grandTotal: Double = 0.0
+    val grandTotal: Double = 0.0,
+    @ColumnInfo(name = "dinner_table_id")
+    val dinnerTableId: Long? = null,
+    @ColumnInfo(name = "reward_points_earned")
+    val rewardPointsEarned: Double = 0.0,
+    @ColumnInfo(name = "reward_points_redeemed")
+    val rewardPointsRedeemed: Double = 0.0,
+    @ColumnInfo(name = "sync_status")
+    val syncStatus: Int = 0,
+    @ColumnInfo(name = "remote_id")
+    val remoteId: String? = null
 )
 
 @Entity(

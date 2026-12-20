@@ -13,34 +13,60 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import org.opensourcepos.android.di.AppContainer
+import org.opensourcepos.android.ui.screens.AttributesScreen
+import org.opensourcepos.android.ui.screens.BackupExportScreen
 import org.opensourcepos.android.ui.screens.CashupScreen
 import org.opensourcepos.android.ui.screens.ConfigScreen
 import org.opensourcepos.android.ui.screens.CustomersScreen
 import org.opensourcepos.android.ui.screens.DashboardScreen
+import org.opensourcepos.android.ui.screens.DinnerTablesScreen
 import org.opensourcepos.android.ui.screens.EmployeesScreen
 import org.opensourcepos.android.ui.screens.ExpensesScreen
+import org.opensourcepos.android.ui.screens.GiftcardsScreen
+import org.opensourcepos.android.ui.screens.ItemKitsScreen
 import org.opensourcepos.android.ui.screens.ItemsScreen
 import org.opensourcepos.android.ui.screens.LoginScreen
 import org.opensourcepos.android.ui.screens.PosRegisterScreen
+import org.opensourcepos.android.ui.screens.ReceivablesScreen
 import org.opensourcepos.android.ui.screens.ReceivingsScreen
 import org.opensourcepos.android.ui.screens.ReportsScreen
+import org.opensourcepos.android.ui.screens.StockOpnameScreen
+import org.opensourcepos.android.ui.screens.StockTransfersScreen
 import org.opensourcepos.android.ui.screens.SuppliersScreen
+import org.opensourcepos.android.ui.screens.SyncScreen
+import org.opensourcepos.android.ui.screens.TaxConfigScreen
+import org.opensourcepos.android.ui.viewmodel.BackupExportViewModel
 import org.opensourcepos.android.ui.viewmodel.CatalogViewModel
+import org.opensourcepos.android.ui.viewmodel.InventoryOpsViewModel
+import org.opensourcepos.android.ui.viewmodel.LoyaltyAndTableViewModel
 import org.opensourcepos.android.ui.viewmodel.OperationsViewModel
+import org.opensourcepos.android.ui.viewmodel.Phase2CatalogViewModel
 import org.opensourcepos.android.ui.viewmodel.PosViewModel
+import org.opensourcepos.android.ui.viewmodel.ReceivablesViewModel
 import org.opensourcepos.android.ui.viewmodel.SessionViewModel
+import org.opensourcepos.android.ui.viewmodel.SyncAndPrinterViewModel
 
 object Routes {
     const val DASHBOARD = "dashboard"
     const val POS = "pos"
     const val ITEMS = "items"
+    const val ITEM_KITS = "item_kits"
+    const val ATTRIBUTES = "attributes"
+    const val TAXES = "taxes"
+    const val GIFTCARDS = "giftcards"
+    const val DINNER_TABLES = "dinner_tables"
     const val CUSTOMERS = "customers"
     const val SUPPLIERS = "suppliers"
     const val RECEIVINGS = "receivings"
+    const val STOCK_TRANSFERS = "stock_transfers"
+    const val STOCK_OPNAME = "stock_opname"
+    const val RECEIVABLES = "receivables"
     const val EXPENSES = "expenses"
     const val CASHUP = "cashup"
     const val REPORTS = "reports"
     const val EMPLOYEES = "employees"
+    const val SYNC = "sync"
+    const val BACKUP_EXPORT = "backup_export"
     const val CONFIG = "config"
 }
 
@@ -78,6 +104,24 @@ fun OsposAppRoot(container: AppContainer) {
     val operationsViewModel: OperationsViewModel = viewModel(
         factory = OperationsViewModel.factory(container, sessionViewModel.activeLocationId)
     )
+    val phase2CatalogViewModel: Phase2CatalogViewModel = viewModel(
+        factory = Phase2CatalogViewModel.factory(container)
+    )
+    val loyaltyAndTableViewModel: LoyaltyAndTableViewModel = viewModel(
+        factory = LoyaltyAndTableViewModel.factory(container)
+    )
+    val syncAndPrinterViewModel: SyncAndPrinterViewModel = viewModel(
+        factory = SyncAndPrinterViewModel.factory(container)
+    )
+    val inventoryOpsViewModel: InventoryOpsViewModel = viewModel(
+        factory = InventoryOpsViewModel.factory(container)
+    )
+    val receivablesViewModel: ReceivablesViewModel = viewModel(
+        factory = ReceivablesViewModel.factory(container)
+    )
+    val backupExportViewModel: BackupExportViewModel = viewModel(
+        factory = BackupExportViewModel.factory(container)
+    )
 
     NavHost(navController = navController, startDestination = Routes.DASHBOARD) {
         composable(Routes.DASHBOARD) {
@@ -92,8 +136,10 @@ fun OsposAppRoot(container: AppContainer) {
         composable(Routes.POS) {
             PosRegisterScreen(
                 employeeId = currentUser.personId,
+                cashierName = currentUser.fullName,
                 config = storeConfig,
                 viewModel = posViewModel,
+                syncAndPrinterViewModel = syncAndPrinterViewModel,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -102,6 +148,44 @@ fun OsposAppRoot(container: AppContainer) {
                 employeeId = currentUser.personId,
                 config = storeConfig,
                 viewModel = catalogViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.ITEM_KITS) {
+            ItemKitsScreen(
+                config = storeConfig,
+                catalogViewModel = catalogViewModel,
+                phase2ViewModel = phase2CatalogViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.ATTRIBUTES) {
+            AttributesScreen(
+                phase2ViewModel = phase2CatalogViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.TAXES) {
+            TaxConfigScreen(
+                phase2ViewModel = phase2CatalogViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.GIFTCARDS) {
+            GiftcardsScreen(
+                config = storeConfig,
+                viewModel = loyaltyAndTableViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.DINNER_TABLES) {
+            DinnerTablesScreen(
+                viewModel = loyaltyAndTableViewModel,
+                onOpenTableInPos = { tableId ->
+                    val tbl = loyaltyAndTableViewModel.dinnerTables.value.firstOrNull { it.dinnerTableId == tableId }
+                    posViewModel.selectDinnerTable(tbl)
+                    navController.navigate(Routes.POS)
+                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -123,6 +207,31 @@ fun OsposAppRoot(container: AppContainer) {
                 config = storeConfig,
                 catalogViewModel = catalogViewModel,
                 operationsViewModel = operationsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.STOCK_TRANSFERS) {
+            StockTransfersScreen(
+                employeeId = currentUser.personId,
+                locations = stockLocations,
+                catalogViewModel = catalogViewModel,
+                inventoryOpsViewModel = inventoryOpsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.STOCK_OPNAME) {
+            StockOpnameScreen(
+                employeeId = currentUser.personId,
+                activeLocationId = activeLocationId,
+                inventoryOpsViewModel = inventoryOpsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.RECEIVABLES) {
+            ReceivablesScreen(
+                employeeId = currentUser.personId,
+                config = storeConfig,
+                viewModel = receivablesViewModel,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -156,12 +265,29 @@ fun OsposAppRoot(container: AppContainer) {
                 onBack = { navController.popBackStack() }
             )
         }
+        composable(Routes.SYNC) {
+            SyncScreen(
+                config = storeConfig,
+                activeLocationId = activeLocationId,
+                viewModel = syncAndPrinterViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.BACKUP_EXPORT) {
+            BackupExportScreen(
+                activeLocationId = activeLocationId,
+                viewModel = backupExportViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable(Routes.CONFIG) {
             ConfigScreen(
                 config = storeConfig,
                 locations = stockLocations,
                 activeLocationId = activeLocationId,
                 viewModel = operationsViewModel,
+                syncAndPrinterViewModel = syncAndPrinterViewModel,
+                loyaltyAndTableViewModel = loyaltyAndTableViewModel,
                 onSelectLocation = sessionViewModel::selectLocation,
                 onBack = { navController.popBackStack() }
             )

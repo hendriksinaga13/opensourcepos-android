@@ -14,8 +14,8 @@ android {
         applicationId = "org.opensourcepos.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0-ospos34"
+        versionCode = 3
+        versionName = "3.0.0-ospos34"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -95,12 +95,16 @@ dependencies {
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.guava)
 
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.okhttp)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.junit)
     testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.androidx.work.testing)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -13,7 +13,8 @@ data class CashupExpectedSummary(
     val cashExpenses: Double,
     val transferAmountCash: Double,
     val expectedCashInDrawer: Double,
-    val expectedTotal: Double
+    val expectedTotal: Double,
+    val arCashCollections: Double = 0.0
 )
 
 data class CashupVarianceResult(
@@ -35,10 +36,12 @@ object CashupCalculator {
         checkSales: Double,
         dueSales: Double,
         cashExpenses: Double,
-        transferAmountCash: Double = 0.0
+        transferAmountCash: Double = 0.0,
+        arCashCollections: Double = 0.0
     ): CashupExpectedSummary {
         val expectedCash = BigDecimal.valueOf(openAmountCash)
             .add(BigDecimal.valueOf(cashSales))
+            .add(BigDecimal.valueOf(arCashCollections))
             .subtract(BigDecimal.valueOf(cashExpenses))
             .subtract(BigDecimal.valueOf(transferAmountCash))
 
@@ -58,7 +61,8 @@ object CashupCalculator {
             cashExpenses = round(BigDecimal.valueOf(cashExpenses)),
             transferAmountCash = round(BigDecimal.valueOf(transferAmountCash)),
             expectedCashInDrawer = round(expectedCash),
-            expectedTotal = round(expectedTotal)
+            expectedTotal = round(expectedTotal),
+            arCashCollections = round(BigDecimal.valueOf(arCashCollections))
         )
     }
 

@@ -17,7 +17,28 @@ data class StoreConfig(
     val defaultTaxRate: Double = 11.0,
     val receiptHeader: String = "",
     val receiptFooter: String = "Terima kasih telah berbelanja!",
-    val invoicePrefix: String = "POS"
+    val invoicePrefix: String = "POS",
+    // Phase 2
+    val btPrinterName: String = "",
+    val btPrinterAddress: String = "",
+    val btPaperWidthMm: Int = 58,
+    val rewardsEnabled: Boolean = true,
+    val rewardPointValue: Double = 1000.0,
+    val dinnerTablesEnabled: Boolean = true,
+    val syncEnabled: Boolean = false,
+    val syncBaseUrl: String = "",
+    val syncApiToken: String = "",
+    val syncLastSuccess: Long = 0L,
+    // Phase 3 Multi-Printer
+    val receiptPrinterType: String = "BLUETOOTH", // NONE, BLUETOOTH, NETWORK_TCP
+    val receiptNetHost: String = "",
+    val receiptNetPort: Int = 9100,
+    val kitchenPrinterType: String = "NONE", // NONE, BLUETOOTH, NETWORK_TCP
+    val kitchenBtName: String = "",
+    val kitchenBtAddress: String = "",
+    val kitchenNetHost: String = "",
+    val kitchenNetPort: Int = 9100,
+    val kitchenPaperWidthMm: Int = 58
 )
 
 class ConfigRepository(private val db: OsposDatabase) {
@@ -41,7 +62,77 @@ class ConfigRepository(private val db: OsposDatabase) {
                 AppConfigEntity(ConfigKeys.DEFAULT_TAX_RATE, config.defaultTaxRate.toString()),
                 AppConfigEntity(ConfigKeys.RECEIPT_HEADER, config.receiptHeader.trim()),
                 AppConfigEntity(ConfigKeys.RECEIPT_FOOTER, config.receiptFooter.trim()),
-                AppConfigEntity(ConfigKeys.INVOICE_PREFIX, config.invoicePrefix.trim().ifBlank { "POS" })
+                AppConfigEntity(ConfigKeys.INVOICE_PREFIX, config.invoicePrefix.trim().ifBlank { "POS" }),
+                AppConfigEntity(ConfigKeys.BT_PRINTER_NAME, config.btPrinterName.trim()),
+                AppConfigEntity(ConfigKeys.BT_PRINTER_ADDRESS, config.btPrinterAddress.trim()),
+                AppConfigEntity(ConfigKeys.BT_PAPER_WIDTH_MM, config.btPaperWidthMm.toString()),
+                AppConfigEntity(ConfigKeys.REWARDS_ENABLED, config.rewardsEnabled.toString()),
+                AppConfigEntity(ConfigKeys.REWARD_POINT_VALUE, config.rewardPointValue.toString()),
+                AppConfigEntity(ConfigKeys.DINNER_TABLES_ENABLED, config.dinnerTablesEnabled.toString()),
+                AppConfigEntity(ConfigKeys.SYNC_ENABLED, config.syncEnabled.toString()),
+                AppConfigEntity(ConfigKeys.SYNC_BASE_URL, config.syncBaseUrl.trim()),
+                AppConfigEntity(ConfigKeys.SYNC_API_TOKEN, config.syncApiToken.trim()),
+                AppConfigEntity(ConfigKeys.RECEIPT_PRINTER_TYPE, config.receiptPrinterType),
+                AppConfigEntity(ConfigKeys.RECEIPT_NET_HOST, config.receiptNetHost.trim()),
+                AppConfigEntity(ConfigKeys.RECEIPT_NET_PORT, config.receiptNetPort.toString()),
+                AppConfigEntity(ConfigKeys.KITCHEN_PRINTER_TYPE, config.kitchenPrinterType),
+                AppConfigEntity(ConfigKeys.KITCHEN_BT_NAME, config.kitchenBtName.trim()),
+                AppConfigEntity(ConfigKeys.KITCHEN_BT_ADDRESS, config.kitchenBtAddress.trim()),
+                AppConfigEntity(ConfigKeys.KITCHEN_NET_HOST, config.kitchenNetHost.trim()),
+                AppConfigEntity(ConfigKeys.KITCHEN_NET_PORT, config.kitchenNetPort.toString()),
+                AppConfigEntity(ConfigKeys.KITCHEN_PAPER_WIDTH_MM, config.kitchenPaperWidthMm.toString())
+            )
+        )
+    }
+
+    suspend fun saveBluetoothPrinter(name: String, address: String, paperWidthMm: Int) {
+        coreDao.upsertConfig(
+            listOf(
+                AppConfigEntity(ConfigKeys.RECEIPT_PRINTER_TYPE, "BLUETOOTH"),
+                AppConfigEntity(ConfigKeys.BT_PRINTER_NAME, name.trim()),
+                AppConfigEntity(ConfigKeys.BT_PRINTER_ADDRESS, address.trim()),
+                AppConfigEntity(ConfigKeys.BT_PAPER_WIDTH_MM, paperWidthMm.toString())
+            )
+        )
+    }
+
+    suspend fun saveReceiptNetworkPrinter(host: String, port: Int, paperWidthMm: Int) {
+        coreDao.upsertConfig(
+            listOf(
+                AppConfigEntity(ConfigKeys.RECEIPT_PRINTER_TYPE, "NETWORK_TCP"),
+                AppConfigEntity(ConfigKeys.RECEIPT_NET_HOST, host.trim()),
+                AppConfigEntity(ConfigKeys.RECEIPT_NET_PORT, port.coerceIn(1, 65535).toString()),
+                AppConfigEntity(ConfigKeys.BT_PAPER_WIDTH_MM, paperWidthMm.toString())
+            )
+        )
+    }
+
+    suspend fun saveKitchenPrinter(
+        type: String,
+        btName: String = "",
+        btAddress: String = "",
+        netHost: String = "",
+        netPort: Int = 9100,
+        paperWidthMm: Int = 58
+    ) {
+        coreDao.upsertConfig(
+            listOf(
+                AppConfigEntity(ConfigKeys.KITCHEN_PRINTER_TYPE, type),
+                AppConfigEntity(ConfigKeys.KITCHEN_BT_NAME, btName.trim()),
+                AppConfigEntity(ConfigKeys.KITCHEN_BT_ADDRESS, btAddress.trim()),
+                AppConfigEntity(ConfigKeys.KITCHEN_NET_HOST, netHost.trim()),
+                AppConfigEntity(ConfigKeys.KITCHEN_NET_PORT, netPort.coerceIn(1, 65535).toString()),
+                AppConfigEntity(ConfigKeys.KITCHEN_PAPER_WIDTH_MM, paperWidthMm.toString())
+            )
+        )
+    }
+
+    suspend fun saveSyncConfig(enabled: Boolean, baseUrl: String, apiToken: String) {
+        coreDao.upsertConfig(
+            listOf(
+                AppConfigEntity(ConfigKeys.SYNC_ENABLED, enabled.toString()),
+                AppConfigEntity(ConfigKeys.SYNC_BASE_URL, baseUrl.trim()),
+                AppConfigEntity(ConfigKeys.SYNC_API_TOKEN, apiToken.trim())
             )
         )
     }
@@ -67,7 +158,26 @@ class ConfigRepository(private val db: OsposDatabase) {
             defaultTaxRate = map[ConfigKeys.DEFAULT_TAX_RATE]?.toDoubleOrNull() ?: 11.0,
             receiptHeader = map[ConfigKeys.RECEIPT_HEADER] ?: "",
             receiptFooter = map[ConfigKeys.RECEIPT_FOOTER] ?: "Terima kasih telah berbelanja!",
-            invoicePrefix = map[ConfigKeys.INVOICE_PREFIX] ?: "POS"
+            invoicePrefix = map[ConfigKeys.INVOICE_PREFIX] ?: "POS",
+            btPrinterName = map[ConfigKeys.BT_PRINTER_NAME] ?: "",
+            btPrinterAddress = map[ConfigKeys.BT_PRINTER_ADDRESS] ?: "",
+            btPaperWidthMm = map[ConfigKeys.BT_PAPER_WIDTH_MM]?.toIntOrNull() ?: 58,
+            rewardsEnabled = map[ConfigKeys.REWARDS_ENABLED]?.toBooleanStrictOrNull() ?: true,
+            rewardPointValue = map[ConfigKeys.REWARD_POINT_VALUE]?.toDoubleOrNull() ?: 1000.0,
+            dinnerTablesEnabled = map[ConfigKeys.DINNER_TABLES_ENABLED]?.toBooleanStrictOrNull() ?: true,
+            syncEnabled = map[ConfigKeys.SYNC_ENABLED]?.toBooleanStrictOrNull() ?: false,
+            syncBaseUrl = map[ConfigKeys.SYNC_BASE_URL] ?: "",
+            syncApiToken = map[ConfigKeys.SYNC_API_TOKEN] ?: "",
+            syncLastSuccess = map[ConfigKeys.SYNC_LAST_SUCCESS]?.toLongOrNull() ?: 0L,
+            receiptPrinterType = map[ConfigKeys.RECEIPT_PRINTER_TYPE] ?: "BLUETOOTH",
+            receiptNetHost = map[ConfigKeys.RECEIPT_NET_HOST] ?: "",
+            receiptNetPort = map[ConfigKeys.RECEIPT_NET_PORT]?.toIntOrNull() ?: 9100,
+            kitchenPrinterType = map[ConfigKeys.KITCHEN_PRINTER_TYPE] ?: "NONE",
+            kitchenBtName = map[ConfigKeys.KITCHEN_BT_NAME] ?: "",
+            kitchenBtAddress = map[ConfigKeys.KITCHEN_BT_ADDRESS] ?: "",
+            kitchenNetHost = map[ConfigKeys.KITCHEN_NET_HOST] ?: "",
+            kitchenNetPort = map[ConfigKeys.KITCHEN_NET_PORT]?.toIntOrNull() ?: 9100,
+            kitchenPaperWidthMm = map[ConfigKeys.KITCHEN_PAPER_WIDTH_MM]?.toIntOrNull() ?: 58
         )
     }
 }

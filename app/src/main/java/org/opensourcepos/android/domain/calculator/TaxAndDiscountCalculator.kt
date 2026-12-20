@@ -1,12 +1,15 @@
 package org.opensourcepos.android.domain.calculator
 
 import org.opensourcepos.android.domain.model.DiscountType
+import org.opensourcepos.android.domain.model.TaxRoundingCode
 import java.math.BigDecimal
 import java.math.RoundingMode
 
 data class TaxRateInput(
     val name: String,
-    val percent: Double
+    val percent: Double,
+    val cascadeSequence: Int = 0,
+    val roundingCode: TaxRoundingCode = TaxRoundingCode.HALF_UP
 )
 
 data class LineCalculationInput(
@@ -51,11 +54,18 @@ object TaxAndDiscountCalculator {
 
     private val HUNDRED = BigDecimal("100")
 
-    fun roundMoney(value: BigDecimal): Double =
-        value.setScale(2, RoundingMode.HALF_UP).toDouble()
+    fun roundMoney(value: BigDecimal, roundingCode: TaxRoundingCode = TaxRoundingCode.HALF_UP): Double {
+        val mode = when (roundingCode) {
+            TaxRoundingCode.HALF_UP -> RoundingMode.HALF_UP
+            TaxRoundingCode.HALF_DOWN -> RoundingMode.HALF_DOWN
+            TaxRoundingCode.HALF_EVEN -> RoundingMode.HALF_EVEN
+            TaxRoundingCode.HALF_ODD -> RoundingMode.HALF_UP
+        }
+        return value.setScale(2, mode).toDouble()
+    }
 
-    fun roundMoney(value: Double): Double =
-        BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toDouble()
+    fun roundMoney(value: Double, roundingCode: TaxRoundingCode = TaxRoundingCode.HALF_UP): Double =
+        roundMoney(BigDecimal.valueOf(value), roundingCode)
 
     fun calculateLine(
         input: LineCalculationInput,
@@ -79,33 +89,58 @@ object TaxAndDiscountCalculator {
         }
 
         val afterDiscount = gross.subtract(rawDiscount)
-        val effectiveTaxes = if (input.customerTaxable) input.taxes else emptyList()
+        val effectiveTaxes = if (input.customerTaxable) {
+            input.taxes.sortedBy { it.cascadeSequence }
+        } else {
+            emptyList()
+        }
 
         val computedTaxes = mutableListOf<ComputedTax>()
         var totalTaxBd = BigDecimal.ZERO
 
         if (effectiveTaxes.isNotEmpty()) {
             if (taxIncluded) {
-                val totalPercent = effectiveTaxes.fold(BigDecimal.ZERO) { acc, t ->
+                // Support both parallel (cascade == 0) and cascading (cascade > 0) inclusive taxes
+                val nonCascading = effectiveTaxes.filter { it.cascadeSequence == 0 }
+                val cascading = effectiveTaxes.filter { it.cascadeSequence > 0 }
+                val baseSumRate = nonCascading.fold(BigDecimal.ZERO) { acc, t ->
                     acc.add(BigDecimal.valueOf(t.percent))
                 }
-                val divisor = BigDecimal.ONE.add(totalPercent.divide(HUNDRED, 8, RoundingMode.HALF_UP))
-                val baseNet = afterDiscount.divide(divisor, 6, RoundingMode.HALF_UP)
-                for (tax in effectiveTaxes) {
+                var compoundFactor = BigDecimal.ONE.add(baseSumRate.divide(HUNDRED, 8, RoundingMode.HALF_UP))
+                for (ct in cascading) {
+                    val cFactor = BigDecimal.ONE.add(BigDecimal.valueOf(ct.percent).divide(HUNDRED, 8, RoundingMode.HALF_UP))
+                    compoundFactor = compoundFactor.multiply(cFactor)
+                }
+                val baseNet = afterDiscount.divide(compoundFactor, 6, RoundingMode.HALF_UP)
+                var runningBase = baseNet
+                for (tax in nonCascading) {
                     val taxBd = baseNet
                         .multiply(BigDecimal.valueOf(tax.percent))
                         .divide(HUNDRED, 6, RoundingMode.HALF_UP)
-                    val rounded = roundMoney(taxBd)
+                    val rounded = roundMoney(taxBd, tax.roundingCode)
                     totalTaxBd = totalTaxBd.add(BigDecimal.valueOf(rounded))
+                    runningBase = runningBase.add(BigDecimal.valueOf(rounded))
+                    computedTaxes += ComputedTax(tax.name, tax.percent, rounded)
+                }
+                for (tax in cascading) {
+                    val taxBd = runningBase
+                        .multiply(BigDecimal.valueOf(tax.percent))
+                        .divide(HUNDRED, 6, RoundingMode.HALF_UP)
+                    val rounded = roundMoney(taxBd, tax.roundingCode)
+                    totalTaxBd = totalTaxBd.add(BigDecimal.valueOf(rounded))
+                    runningBase = runningBase.add(BigDecimal.valueOf(rounded))
                     computedTaxes += ComputedTax(tax.name, tax.percent, rounded)
                 }
             } else {
+                var runningBase = afterDiscount
                 for (tax in effectiveTaxes) {
-                    val taxBd = afterDiscount
+                    val taxableBase = if (tax.cascadeSequence > 0) runningBase else afterDiscount
+                    val taxBd = taxableBase
                         .multiply(BigDecimal.valueOf(tax.percent))
                         .divide(HUNDRED, 6, RoundingMode.HALF_UP)
-                    val rounded = roundMoney(taxBd)
+                    val rounded = roundMoney(taxBd, tax.roundingCode)
                     totalTaxBd = totalTaxBd.add(BigDecimal.valueOf(rounded))
+                    runningBase = runningBase.add(BigDecimal.valueOf(rounded))
                     computedTaxes += ComputedTax(tax.name, tax.percent, rounded)
                 }
             }
