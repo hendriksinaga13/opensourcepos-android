@@ -61,6 +61,12 @@ object ConfigKeys {
     const val SERVICE_CHARGE_PERCENT = "service_charge_percent"
     const val SERVICE_CHARGE_DINE_IN_ONLY = "service_charge_dine_in_only"
     const val PB1_CASCADE_SERVICE_CHARGE = "pb1_cascade_service_charge"
+
+    // QRIS Dynamic keys (v4.4)
+    const val QRIS_STATIC_PAYLOAD = "qris_static_payload"
+    const val QRIS_MERCHANT_NAME = "qris_merchant_name"
+    const val QRIS_GATEWAY_STATUS_URL = "qris_gateway_status_url"
+    const val QRIS_GATEWAY_TOKEN = "qris_gateway_token"
 }
 
 class DatabaseSeeder(private val db: OsposDatabase) {

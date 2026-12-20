@@ -43,7 +43,12 @@ data class StoreConfig(
     val serviceChargeEnabled: Boolean = false,
     val serviceChargePercent: Double = 5.0,
     val serviceChargeDineInOnly: Boolean = true,
-    val pb1CascadeServiceCharge: Boolean = true
+    val pb1CascadeServiceCharge: Boolean = true,
+    // QRIS Dynamic (v4.4)
+    val qrisStaticPayload: String = "",
+    val qrisMerchantName: String = "",
+    val qrisGatewayStatusUrl: String = "",
+    val qrisGatewayToken: String = ""
 )
 
 class ConfigRepository(private val db: OsposDatabase) {
@@ -89,7 +94,11 @@ class ConfigRepository(private val db: OsposDatabase) {
                 AppConfigEntity(ConfigKeys.SERVICE_CHARGE_ENABLED, config.serviceChargeEnabled.toString()),
                 AppConfigEntity(ConfigKeys.SERVICE_CHARGE_PERCENT, config.serviceChargePercent.toString()),
                 AppConfigEntity(ConfigKeys.SERVICE_CHARGE_DINE_IN_ONLY, config.serviceChargeDineInOnly.toString()),
-                AppConfigEntity(ConfigKeys.PB1_CASCADE_SERVICE_CHARGE, config.pb1CascadeServiceCharge.toString())
+                AppConfigEntity(ConfigKeys.PB1_CASCADE_SERVICE_CHARGE, config.pb1CascadeServiceCharge.toString()),
+                AppConfigEntity(ConfigKeys.QRIS_STATIC_PAYLOAD, config.qrisStaticPayload.trim()),
+                AppConfigEntity(ConfigKeys.QRIS_MERCHANT_NAME, config.qrisMerchantName.trim()),
+                AppConfigEntity(ConfigKeys.QRIS_GATEWAY_STATUS_URL, config.qrisGatewayStatusUrl.trim()),
+                AppConfigEntity(ConfigKeys.QRIS_GATEWAY_TOKEN, config.qrisGatewayToken.trim())
             )
         )
     }
@@ -205,7 +214,11 @@ class ConfigRepository(private val db: OsposDatabase) {
             serviceChargeEnabled = map[ConfigKeys.SERVICE_CHARGE_ENABLED]?.toBooleanStrictOrNull() ?: false,
             serviceChargePercent = map[ConfigKeys.SERVICE_CHARGE_PERCENT]?.toDoubleOrNull() ?: 5.0,
             serviceChargeDineInOnly = map[ConfigKeys.SERVICE_CHARGE_DINE_IN_ONLY]?.toBooleanStrictOrNull() ?: true,
-            pb1CascadeServiceCharge = map[ConfigKeys.PB1_CASCADE_SERVICE_CHARGE]?.toBooleanStrictOrNull() ?: true
+            pb1CascadeServiceCharge = map[ConfigKeys.PB1_CASCADE_SERVICE_CHARGE]?.toBooleanStrictOrNull() ?: true,
+            qrisStaticPayload = map[ConfigKeys.QRIS_STATIC_PAYLOAD] ?: "",
+            qrisMerchantName = map[ConfigKeys.QRIS_MERCHANT_NAME] ?: "",
+            qrisGatewayStatusUrl = map[ConfigKeys.QRIS_GATEWAY_STATUS_URL] ?: "",
+            qrisGatewayToken = map[ConfigKeys.QRIS_GATEWAY_TOKEN] ?: ""
         )
     }
 }

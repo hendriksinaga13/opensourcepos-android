@@ -10,7 +10,9 @@ import org.opensourcepos.android.data.preferences.SessionPreferences
 import org.opensourcepos.android.data.remote.OjolApiClient
 import org.opensourcepos.android.data.remote.OkHttpOjolApiClient
 import org.opensourcepos.android.data.remote.OkHttpOsposApiClient
+import org.opensourcepos.android.data.remote.OkHttpQrisStatusApiClient
 import org.opensourcepos.android.data.remote.OsposApiClient
+import org.opensourcepos.android.data.remote.QrisStatusApiClient
 import org.opensourcepos.android.data.repository.AttributeRepository
 import org.opensourcepos.android.data.repository.AuthRepository
 import org.opensourcepos.android.data.repository.BackupRestoreRepository
@@ -47,6 +49,7 @@ class AppContainer(context: Context) {
     val networkPrinter: NetworkEscPosPrinter = NetworkEscPosPrinter()
     val apiClient: OsposApiClient = OkHttpOsposApiClient()
     val ojolApiClient: OjolApiClient = OkHttpOjolApiClient()
+    val qrisStatusApiClient: QrisStatusApiClient = OkHttpQrisStatusApiClient()
 
     // Phase 1 Repositories
     val authRepository: AuthRepository = AuthRepository(database)

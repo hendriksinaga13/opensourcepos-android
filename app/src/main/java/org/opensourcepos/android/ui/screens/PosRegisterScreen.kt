@@ -752,6 +752,7 @@ fun PosRegisterScreen(
             (config.btPrinterAddress.isNotBlank() || config.receiptNetHost.isNotBlank())
         ReceiptPreviewDialog(
             receipt = receipt,
+            initialCustomerPhone = uiState.selectedCustomer?.person?.phoneNumber.orEmpty(),
             hasBtPrinter = hasThermal,
             onPrintBluetooth = { syncAndPrinterViewModel?.printReceiptBluetooth(receipt) },
             onDismiss = viewModel::dismissReceipt
@@ -936,6 +937,31 @@ private fun CheckoutPaymentDialog(
                         }
                     }
                     else -> {
+                        if (selectedMethod == PaymentType.CASH) {
+                            val exactNominal = if (uiState.totals.amountDue > 0) uiState.totals.amountDue else uiState.totals.grandTotal
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            amountText = exactNominal.toLong().toString()
+                                            onAddPayment(PaymentType.CASH.code, exactNominal)
+                                        },
+                                        label = { Text("Uang Pas") }
+                                    )
+                                }
+                                items(listOf(20_000.0, 50_000.0, 100_000.0)) { bill ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            amountText = bill.toLong().toString()
+                                            onAddPayment(PaymentType.CASH.code, bill)
+                                        },
+                                        label = { Text(ReceiptFormatter.formatMoney(bill, config.currencySymbol)) }
+                                    )
+                                }
+                            }
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -954,6 +980,43 @@ private fun CheckoutPaymentDialog(
                             }
                         }
                     }
+                }
+
+                // QRIS Dinamis 1-ketuk (mendukung bayar penuh maupun sisa Split Payment)
+                var showQrisDialog by remember { mutableStateOf(false) }
+                val qrisNominal = (amountText.toDoubleOrNull()
+                    ?: if (uiState.totals.amountDue > 0) uiState.totals.amountDue else uiState.totals.grandTotal)
+                    .coerceAtLeast(0.0)
+                if (config.qrisStaticPayload.isNotBlank() && qrisNominal > 0.0 &&
+                    (selectedMethod == PaymentType.TRANSFER_QRIS || uiState.totals.amountDue > 0.0)
+                ) {
+                    val qrisBtnLabel = if (uiState.payments.isNotEmpty() && uiState.totals.amountDue > 0.0) {
+                        "Split QRIS Sisa (${ReceiptFormatter.formatMoney(uiState.totals.amountDue, config.currencySymbol)})"
+                    } else {
+                        "Tampilkan QRIS Dinamis (${ReceiptFormatter.formatMoney(qrisNominal, config.currencySymbol)})"
+                    }
+                    OutlinedButton(
+                        onClick = { showQrisDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(qrisBtnLabel)
+                    }
+                }
+                if (showQrisDialog) {
+                    val targetAmount = if (uiState.payments.isNotEmpty() && uiState.totals.amountDue > 0.0) {
+                        uiState.totals.amountDue
+                    } else {
+                        qrisNominal
+                    }
+                    org.opensourcepos.android.ui.components.QrisDynamicPaymentDialog(
+                        config = config,
+                        amount = targetAmount,
+                        onPaymentConfirmed = {
+                            onAddPayment(PaymentType.TRANSFER_QRIS.code, targetAmount)
+                            showQrisDialog = false
+                        },
+                        onDismiss = { showQrisDialog = false }
+                    )
                 }
 
                 if (uiState.payments.isNotEmpty()) {
@@ -1012,29 +1075,63 @@ private fun CheckoutPaymentDialog(
 @Composable
 private fun ReceiptPreviewDialog(
     receipt: ReceiptData,
+    initialCustomerPhone: String = "",
     hasBtPrinter: Boolean = false,
     onPrintBluetooth: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val receiptText = remember(receipt) { ReceiptFormatter.formatPlainText(receipt) }
+    var waPhone by remember(initialCustomerPhone) { mutableStateOf(initialCustomerPhone) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Struk Transaksi") },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = receiptText,
                     fontFamily = FontFamily.Monospace,
                     style = MaterialTheme.typography.bodySmall
                 )
+                HorizontalDivider()
+                OutlinedTextField(
+                    value = waPhone,
+                    onValueChange = { waPhone = it },
+                    label = { Text("Nomor WhatsApp Pelanggan (08...)") },
+                    placeholder = { Text("0812xxxxxxxx") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(
+                    onClick = {
+                        val waText = org.opensourcepos.android.domain.calculator.WhatsAppReceiptHelper
+                            .formatWhatsAppText(receipt)
+                        val waUrl = org.opensourcepos.android.domain.calculator.WhatsAppReceiptHelper
+                            .buildWhatsAppUri(waPhone, waText)
+                        val intent = android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(waUrl)
+                        )
+                        runCatching { context.startActivity(intent) }
+                            .onFailure { ReceiptPrintHelper.shareReceiptText(context, receipt) }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Kirim Struk WhatsApp")
+                }
                 if (hasBtPrinter) {
-                    Button(
+                    OutlinedButton(
                         onClick = onPrintBluetooth,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1049,7 +1146,7 @@ private fun ReceiptPreviewDialog(
                         Spacer(Modifier.width(4.dp))
                         Text("Bagikan")
                     }
-                    Button(onClick = { ReceiptPrintHelper.printReceiptHtml(context, receipt) }) {
+                    OutlinedButton(onClick = { ReceiptPrintHelper.printReceiptHtml(context, receipt) }) {
                         Icon(Icons.Default.Print, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text("Cetak PDF")

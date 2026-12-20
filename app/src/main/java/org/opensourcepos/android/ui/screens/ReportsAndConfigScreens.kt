@@ -259,6 +259,85 @@ fun ConfigScreen(
             OutlinedTextField(header, { header = it }, label = { Text("Header Struk") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(footer, { footer = it }, label = { Text("Footer Struk") }, modifier = Modifier.fillMaxWidth())
 
+            HorizontalDivider()
+            var qrisStaticPayload by remember(config.qrisStaticPayload) { mutableStateOf(config.qrisStaticPayload) }
+            var qrisMerchantName by remember(config.qrisMerchantName) { mutableStateOf(config.qrisMerchantName) }
+            var qrisGatewayUrl by remember(config.qrisGatewayStatusUrl) { mutableStateOf(config.qrisGatewayStatusUrl) }
+            var qrisGatewayToken by remember(config.qrisGatewayToken) { mutableStateOf(config.qrisGatewayToken) }
+            var showQrisScanner by remember { mutableStateOf(false) }
+
+            Text("Pengaturan QRIS Dinamis (EMVCo)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            val isQrisValid = remember(qrisStaticPayload) {
+                qrisStaticPayload.isNotBlank() &&
+                    org.opensourcepos.android.domain.calculator.QrisDynamicGenerator.isValidQrisPayload(qrisStaticPayload)
+            }
+            OutlinedTextField(
+                value = qrisStaticPayload,
+                onValueChange = { raw ->
+                    qrisStaticPayload = raw
+                    org.opensourcepos.android.domain.calculator.QrisDynamicGenerator.extractMerchantName(raw)?.let {
+                        if (qrisMerchantName.isBlank()) qrisMerchantName = it
+                    }
+                },
+                label = { Text("Payload QRIS Statis Toko (000201...)") },
+                maxLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { showQrisScanner = true },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Scan QRIS Statis (Kamera)") }
+                if (qrisStaticPayload.isNotBlank()) {
+                    Text(
+                        text = if (isQrisValid) "CRC16 Valid" else "Format QRIS Belum Valid",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isQrisValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = qrisMerchantName,
+                onValueChange = { qrisMerchantName = it },
+                label = { Text("Nama Merchant QRIS (otomatis dari Tag 59)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = qrisGatewayUrl,
+                onValueChange = { qrisGatewayUrl = it },
+                label = { Text("URL Cek Status Gateway/Bridge (Opsional)") },
+                placeholder = { Text("https://bridge.tokoanda.com/api/v1/qris/status") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (qrisGatewayUrl.isNotBlank()) {
+                OutlinedTextField(
+                    value = qrisGatewayToken,
+                    onValueChange = { qrisGatewayToken = it },
+                    label = { Text("Bearer Token Gateway (Opsional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (showQrisScanner) {
+                org.opensourcepos.android.ui.components.BarcodeScannerDialog(
+                    onBarcodeDetected = { scanned ->
+                        qrisStaticPayload = scanned
+                        org.opensourcepos.android.domain.calculator.QrisDynamicGenerator.extractMerchantName(scanned)?.let {
+                            qrisMerchantName = it
+                        }
+                        showQrisScanner = false
+                    },
+                    onDismiss = { showQrisScanner = false }
+                )
+            }
+
             Button(
                 onClick = {
                     viewModel.saveStoreConfig(
@@ -279,7 +358,11 @@ fun ConfigScreen(
                             serviceChargeEnabled = serviceChargeEnabled,
                             serviceChargePercent = serviceChargePercentText.toDoubleOrNull() ?: 5.0,
                             serviceChargeDineInOnly = serviceChargeDineInOnly,
-                            pb1CascadeServiceCharge = pb1CascadeSc
+                            pb1CascadeServiceCharge = pb1CascadeSc,
+                            qrisStaticPayload = qrisStaticPayload,
+                            qrisMerchantName = qrisMerchantName,
+                            qrisGatewayStatusUrl = qrisGatewayUrl,
+                            qrisGatewayToken = qrisGatewayToken
                         )
                     )
                 },
